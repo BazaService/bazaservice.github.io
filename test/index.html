@@ -307,7 +307,7 @@ tr.badrow td{background:var(--out-soft);color:var(--out);font-weight:700}
   <a href="#zvit" data-tab="zvit"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Звіт<span class="badge" id="badge" hidden></span></a>
 </div></nav>
 <div id="sheet-root"></div>
-<div class="ver" id="ver">версія 21</div>
+<div class="ver" id="ver">версія 22</div>
 
 <script type="module">
 let initializeApp,getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,fdoc,fcol,setDoc,getDoc,fsnap,writeBatch,firebaseConfig;
@@ -425,8 +425,10 @@ function model(){
   const boxes=boxBalances(ops),cli=clientBalances(ops);
   const cash=totalsByCur(boxes);
   let cashU=0;for(const c in cash)cashU+=cash[c]*nowR(c);
-  let owedToMe=0,iOwe=0;const owedCur={},oweCur={};
+  let owedToMe=0,iOwe=0,offCash=0;const owedCur={},oweCur={},offCur={};
   for(const k in cli){let v=0;for(const c in cli[k])v+=cli[k][c]*nowR(c);
+    /* Тип «Банк» — гроші, передані на рахунок (поза готівкою): не борг і не каса, рахуються окремо */
+    if(clientKind(k)==='bank'){offCash+=v;for(const c in cli[k])offCur[c]=r2((offCur[c]||0)+cli[k][c]);continue;}
     if(v>0)owedToMe+=v;else iOwe+=-v;
     const tgt=v>0.004?owedCur:v<-0.004?oweCur:null;
     if(tgt)for(const c in cli[k]){const a=v>0?cli[k][c]:-cli[k][c];tgt[c]=r2((tgt[c]||0)+a);}}
@@ -436,14 +438,14 @@ function model(){
   for(const o of ops){if(o.type!=='income'&&o.type!=='expense')continue;const v=pl(o);plAll+=v;const m=o.date.slice(0,7);const x=months[m]=months[m]||{inc:0,exp:0,oz:0};if(o.type==='income')x.inc+=v;else if(o.isAsset)x.oz+=-v;else x.exp+=-v;}
   plAll=r2(plAll);
   const L=ledger(ops,nowR,opR);
-  return {ops,hist,missing,boxes,cli,cash,cashU:r2(cashU),owedToMe:r2(owedToMe),iOwe:r2(iOwe),owedCur,oweCur,balance,plAll,fxDiff:r2(balance-plAll),months,nowR,opR,pl,posts:L.posts};
+  return {ops,hist,missing,boxes,cli,cash,cashU:r2(cashU),owedToMe:r2(owedToMe),iOwe:r2(iOwe),owedCur,oweCur,offCash:r2(offCash),offCur,balance,plAll,fxDiff:r2(balance+offCash-plAll),months,nowR,opR,pl,posts:L.posts};
 }
 
 /* ---------- Управлінський подвійний запис ---------- */
 /* Рахунки: sec a — активи, p — капітал і зобов'язання, i — доходи, e — витрати */
 const ACC={
   '10':['Основні засоби','a'],'20':['Запаси','a'],'23':['Виробництво (заказ-наряди)','a'],
-  '301':['Каса в гривні','a'],'302':['Каса в валюті','a'],'31':['Рахунки в банках','a'],
+  '301':['Каса в гривні','a'],'302':['Каса в валюті','a'],'31':['Передано на рахунки (поза готівкою)','a'],
   '36':['Розрахунки з покупцями','a'],'371':['Видані аванси','a'],'372':['Підзвітні особи','a'],'377':['Інші дебітори і кредитори','a'],
   '40':['Капітал','p'],'44':['Нерозподілений прибуток','p'],'60':['Позики (інвестор)','p'],'63':['Розрахунки з постачальниками','p'],
   '641':['Розрахунки за податками','p'],'642':['Військовий збір','p'],'651':['ЄСВ','p'],'66':['Розрахунки з оплати праці','p'],
@@ -456,7 +458,7 @@ const ACC_ORDER=['10','20','23','301','302','31','36','371','372','377','40','44
 const ACC_SEC={a:'Активи',p:'Капітал і зобов\'язання',i:'Доходи',e:'Витрати'};
 const EXP_ACCS=['91','92','93','949','951','98','90'];
 const INC_ACCS=['703','702','719'];
-const CLIENT_KINDS={other:['Інший','377'],investor:['Інвестор','60'],interest:['Відсотки інвестору','684'],buyer:['Покупець','36'],supplier:['Постачальник','63'],employee:['Працівник','372'],bank:['Банк','31']};
+const CLIENT_KINDS={other:['Інший','377'],investor:['Інвестор','60'],interest:['Відсотки інвестору','684'],buyer:['Покупець','36'],supplier:['Постачальник','63'],employee:['Працівник','372'],bank:['Банк — поза готівкою','31']};
 const ORGS=[['cash','Готівка'],['tov','ТОВ «БАЗА СЕРВІС»'],['fop3','ФОП 3 група'],['fop2','ФОП 2 група']];
 const OZ_CAT='Основні засоби';
 function acctCfg(){return C().acct||{};}
@@ -659,12 +661,13 @@ function fxToday(ops,nowR,opR){
    Рахуються і на еталоні, і на справжніх даних. */
 function controlSums(M){
   const O=osv(M.posts,'','','','');const b=a=>O[a]?O[a].close:0;
-  const cliAccs=[...new Set(Object.values(CLIENT_KINDS).map(x=>x[1]))];
+  const cliAccs=[...new Set(Object.values(CLIENT_KINDS).map(x=>x[1]))].filter(a=>a!=='31');
   let dt=0,kt=0,sum=0,pl=0;for(const k in O){dt+=O[k].dt;kt+=O[k].kt;sum+=O[k].close;if(/^[79]/.test(k)&&k!=='714'&&k!=='945')pl-=O[k].close;}
   let ft=0;for(const r of fxToday(M.ops,M.nowR,M.opR))ft+=r.v;
   const L=[
     ['Каси на екрані − каси за рахунками 301 і 302',M.cashU-(b('301')+b('302'))],
     ['Борги клієнтів на екрані − борги за рахунками клієнтів',(M.owedToMe-M.iOwe)-cliAccs.reduce((t,a)=>t+b(a),0)],
+    ['Передано в безготівку на екрані − рахунок 31',M.offCash-b('31')],
     ['P&L на екрані − P&L за рахунками',M.plAll-pl],
     ['Курсова різниця на екрані − за рахунками 714 і 945',M.fxDiff+(b('714')+b('945'))],
     ['Курсова різниця на екрані − таблиця «з сьогоднішнім курсом»',M.fxDiff-ft],
@@ -887,9 +890,10 @@ function panelBody(M){
   h+=`<h2>Результат</h2><div class="stats" style="margin-top:0">
     <div class="stat click" ${g('pl',m)}><div class="l">P&amp;L за ${esc(monthLabel(m).split(' ')[0].toLowerCase())} ›</div><div class="v ${sgn(plM)}">${fmtD(plM,true)}</div></div>
     <div class="stat click" ${g('pl','')}><div class="l">P&amp;L з початку ›</div><div class="v ${sgn(M.plAll)}">${fmtD(M.plAll,true)}</div></div>
-    <div class="stat click" ${g('fx','')}><div class="l">Курсова різниця ›</div><div class="v ${sgn(M.fxDiff)}">${fmtD(M.fxDiff,true)}</div>${fxNeedLine(M)?`<div class="bd">${esc(fxNeedLine(M))}</div>`:''}</div>
+    <div class="stat click" ${g('fx','')}><div class="l">Курсова різниця ›</div><div class="v ${sgn(M.fxDiff)}">${fmtD(M.fxDiff,true)}</div>${fxNeedLine(M)?`<div class="bd">${esc(fxNeedLine(M))}</div>`:''}</div>${Math.abs(M.offCash)>=0.5?`
+    <div class="stat click" ${g('bank','')}><div class="l">Передано в безготівку ›</div><div class="v">${fmtD(M.offCash)}</div><div class="bd">на рахунки ТОВ — не в касах і не борг</div></div>`:''}
   </div>`;
-  h+=`<div class="check">Баланс = P&amp;L з початку + курсова різниця. ${rateLine(M)}</div>`;
+  h+=`<div class="check">Баланс = P&amp;L з початку + курсова різниця${Math.abs(M.offCash)>=0.5?' − передано в безготівку':''}. ${rateLine(M)}</div>`;
   h+=missingWarn(M);
   if(!M.ops.length)h+=`<div class="empty-state" style="margin-top:12px"><b>Почніть з першої операції.</b> Натисніть «+», оберіть «+», від кого: клієнт «Інвестор 1», і внесіть суму, яку отримали.</div>`;
   return h;
@@ -946,7 +950,8 @@ function curBreak(map,sign){const ks=sortCurs(Object.keys(map).filter(k=>Math.ab
 function clientRowHtml(r){
   const ks=sortCurs(Object.keys(r.bal).filter(k=>Math.abs(r.bal[k])>=0.005));
   const dir=r.u>0.004?1:r.u<-0.004?-1:(ks.length?Math.sign(r.bal[ks[0]]):0);const cls=dir>0?'pos':'neg';
-  const lines=ks.length?ks.map(k=>{const v=r.bal[k];return `<span class="${v>0?'pos':'neg'}">${fmt(v,k)} <span class="w">${v>0?'винен мені':'я винен'}</span></span>`;}).join(''):'<span class="muted small">розраховані</span>';
+  const off=clientKind(r.id)==='bank';
+  const lines=ks.length?ks.map(k=>{const v=r.bal[k];return off?`<span>${fmt(v,k)} <span class="w">${v>0?'передано':'повернуто більше'}</span></span>`:`<span class="${v>0?'pos':'neg'}">${fmt(v,k)} <span class="w">${v>0?'винен мені':'я винен'}</span></span>`;}).join(''):'<span class="muted small">розраховані</span>';
   const eq=(ks.length>1||ks.some(k=>k!==BASE))?`<span class="eq">Разом ≈ <b class="${cls}">${fmtD(r.u)}</b> · ${r.u>0?'мені винні':'я винен'}</span>`:'';
   return `<button type="button" class="cl${r.archived?' archived':''}" data-act="clientjournal" data-v="${esc(r.id)}"><span class="n">${esc(r.name)}${eq?'<br>'+eq:''}</span><span class="b">${lines}</span></button>`;
 }
@@ -954,7 +959,9 @@ function clientsBody(M){
   const rows=clientRows(M).filter(r=>!r.archived||Math.abs(r.u)>=0.5);
   let h=dispToggle()+`<div class="duo"><div class="stat click" data-act="accgo" data-v="|||cli"><div class="l">Мені винні ›</div><div class="v pos">${fmtD(M.owedToMe)}</div><div class="bd">${curBreak(M.owedCur,1)}</div></div><div class="stat click" data-act="accgo" data-v="|||cli"><div class="l">Я винен ›</div><div class="v neg">${fmtD(-M.iOwe)}</div><div class="bd">${curBreak(M.oweCur,-1)}</div></div></div>`+rateNote(M);
   h+=missingWarn(M);
-  h+=rows.length?`<div class="clients">${rows.map(clientRowHtml).join('')}</div>`:`<div class="empty-state">Клієнтів ще немає.</div>`;
+  const off=rows.filter(r=>clientKind(r.id)==='bank'),norm=rows.filter(r=>clientKind(r.id)!=='bank');
+  h+=norm.length?`<div class="clients">${norm.map(clientRowHtml).join('')}</div>`:`<div class="empty-state">Клієнтів ще немає.</div>`;
+  if(off.length)h+=`<h2>Поза готівкою</h2><div class="legend" style="margin:-4px 0 8px">Гроші, передані на рахунки ТОВ. Не рахуються ні в «Мені винні», ні в касах.</div><div class="clients">${off.map(clientRowHtml).join('')}</div>`;
   if(canWrite)h+=`<div class="addrow"><input id="nc-name" placeholder="Новий клієнт, напр. Петро"><button class="btn" type="button" data-act="addclient">Додати</button></div>`;
   h+=`<div class="legend">Натисніть на клієнта, щоб побачити всі розрахунки з ним. Червоним з «−» — я винен, зеленим без знака — винен мені. «Разом» — усе в гривні за поточним курсом.</div>`;
   return h;
@@ -1072,7 +1079,7 @@ function reportBody(M){
     h+=`<tr class="sec"><td>Основні засоби</td><td>${fmtU(tOz)}</td></tr>`;
     for(const {o,u} of oz)h+=`<tr class="click" data-act="opview" data-v="${esc(o.day+'|'+o.id)}"><td class="ind">${esc(o.assetName||'без назви')} ›</td><td>${fmtU(u)}</td></tr>`;
     h+=`<tr class="total click" data-act="accgo" data-v="${esc('||'+(m||'')+'|pl')}"><td>Результат (P&amp;L) ›</td><td class="${sgn(res)}">${fmtU(res,true)}</td></tr>`;
-    if(!m)h+=`<tr ${gt('fx')}><td>Курсова різниця ›</td><td class="${sgn(M.fxDiff)}">${fmtU(M.fxDiff,true)}</td></tr><tr class="total click" data-act="accgo" data-v="||"><td>Баланс ›</td><td class="${sgn(M.balance)}">${fmtU(M.balance)}</td></tr>`;
+    if(!m)h+=`<tr ${gt('fx')}><td>Курсова різниця ›</td><td class="${sgn(M.fxDiff)}">${fmtU(M.fxDiff,true)}</td></tr>${Math.abs(M.offCash)>=0.5?`<tr ${gt('bank')}><td>Передано в безготівку ›</td><td>${fmtU(-M.offCash)}</td></tr>`:''}<tr class="total click" data-act="accgo" data-v="||"><td>Баланс ›</td><td class="${sgn(M.balance)}">${fmtU(M.balance)}</td></tr>`;
     h+=`</tbody></table></div>`;
     const spent=tExp+tOz;
     if(spent>0){
@@ -1105,7 +1112,7 @@ function fmtN(v){const x=r2(v);return x?Math.abs(x).toLocaleString('uk-UA',{mini
 function fmtS(v){const x=r2(v);return x?fmtN(x)+(x>0?' Дт':' Кт'):'';}
 function anLabel(an){if(!an)return '—';if(an==='exch')return 'Обмін валют';if(an.startsWith('rev:')){const [acc,inner]=an.slice(4).split('~');return 'Переоцінка: '+anLabel(inner)+' ('+acc+')';}if(an.startsWith('fx:')){const [acc,inner]=an.slice(3).split('~');return 'Курсова різниця: '+anLabel(inner)+' ('+acc+')';}const i=an.indexOf(':');const k=an.slice(0,i),v=an.slice(i+1);return k==='box'?boxName(v):k==='cli'?clientName(v):v;}
 function accName(a){return ACC[a]?ACC[a][0]:a;}
-const ACC_ONLY={pl:['P&L: доходи і витрати (без курсової різниці)',k=>/^[79]/.test(k)&&k!=='714'&&k!=='945'],inc:['Доходи',k=>/^7/.test(k)&&k!=='714'],exp:['Витрати',k=>/^9/.test(k)&&k!=='945'],fx:['Курсова різниця',k=>k==='714'||k==='945'],cash:['У касах',k=>k==='301'||k==='302'],cli:['Розрахунки з клієнтами',k=>Object.values(CLIENT_KINDS).some(x=>x[1]===k)]};
+const ACC_ONLY={pl:['P&L: доходи і витрати (без курсової різниці)',k=>/^[79]/.test(k)&&k!=='714'&&k!=='945'],inc:['Доходи',k=>/^7/.test(k)&&k!=='714'],exp:['Витрати',k=>/^9/.test(k)&&k!=='945'],fx:['Курсова різниця',k=>k==='714'||k==='945'],cash:['У касах',k=>k==='301'||k==='302'],cli:['Розрахунки з клієнтами',k=>k!=='31'&&Object.values(CLIENT_KINDS).some(x=>x[1]===k)],bank:['Передано в безготівку',k=>k==='31']};
 function accPeriod(){const m=ui.acc.month;return m?[m+'-01',m+'-31']:['',''];}
 function accHead(){
   const a=ui.acc,m=a.month;
@@ -1170,7 +1177,7 @@ function accBody(M){
 function fxPosition(M){
   const P={};const g=c=>P[c]=P[c]||{cash:0,owedMe:0,iOwe:0};
   for(const c in M.cash)if(c!==BASE)g(c).cash+=M.cash[c];
-  for(const k in M.cli)for(const c in M.cli[k]){if(c===BASE)continue;const v=M.cli[k][c];if(v>0)g(c).owedMe+=v;else g(c).iOwe+=-v;}
+  for(const k in M.cli){if(clientKind(k)==='bank')continue;for(const c in M.cli[k]){if(c===BASE)continue;const v=M.cli[k][c];if(v>0)g(c).owedMe+=v;else g(c).iOwe+=-v;}}
   for(const c in P){const x=P[c];x.cash=r2(x.cash);x.owedMe=r2(x.owedMe);x.iOwe=r2(x.iOwe);x.net=r2(x.cash+x.owedMe-x.iOwe);}
   return P;
 }
