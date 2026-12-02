@@ -98,6 +98,7 @@ td.ind{padding-left:22px}
 tr.click{cursor:pointer}.stat.click,.hero.click{cursor:pointer}.stat.click:active,.hero.click:active{opacity:.75}tr.click:active td{background:var(--surface-2)}
 td .an{display:block;font-size:12px;color:var(--muted);font-weight:400}
 td.code{font-weight:800}
+.cl .n.offn{color:#d4a20c}
 .upd-bar{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;background:var(--text);color:var(--bg);border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.3)}.upd-bar button{background:var(--bg);color:var(--text);border:0;border-radius:10px;padding:8px 14px;font-weight:800;font-size:15px}
 .fxn{display:block;font-size:12.5px;line-height:1.4;margin:4px 0 2px;font-weight:400}.fxl{display:block;margin-top:5px}.fxr{font-weight:700}
 .acl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:8px;align-items:center;margin:6px 0}.acl span{font-size:14px;overflow-wrap:anywhere}.acl select{width:100%;min-width:0}.acc-sub{display:block;margin:14px 0 4px}
@@ -307,7 +308,7 @@ tr.badrow td{background:var(--out-soft);color:var(--out);font-weight:700}
   <a href="#zvit" data-tab="zvit"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Звіт<span class="badge" id="badge" hidden></span></a>
 </div></nav>
 <div id="sheet-root"></div>
-<div class="ver" id="ver">версія 22</div>
+<div class="ver" id="ver">версія 23</div>
 
 <script type="module">
 let initializeApp,getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,fdoc,fcol,setDoc,getDoc,fsnap,writeBatch,firebaseConfig;
@@ -951,17 +952,22 @@ function clientRowHtml(r){
   const ks=sortCurs(Object.keys(r.bal).filter(k=>Math.abs(r.bal[k])>=0.005));
   const dir=r.u>0.004?1:r.u<-0.004?-1:(ks.length?Math.sign(r.bal[ks[0]]):0);const cls=dir>0?'pos':'neg';
   const off=clientKind(r.id)==='bank';
-  const lines=ks.length?ks.map(k=>{const v=r.bal[k];return off?`<span>${fmt(v,k)} <span class="w">${v>0?'передано':'повернуто більше'}</span></span>`:`<span class="${v>0?'pos':'neg'}">${fmt(v,k)} <span class="w">${v>0?'винен мені':'я винен'}</span></span>`;}).join(''):'<span class="muted small">розраховані</span>';
+  const lines=ks.length?ks.map(k=>{const v=r.bal[k];return `<span class="${v>0?'pos':'neg'}">${fmt(v,k)} <span class="w">${v>0?'винен мені':'я винен'}</span></span>`;}).join(''):`<span class="muted">${fmt(0,BASE)}</span>`;
   const eq=(ks.length>1||ks.some(k=>k!==BASE))?`<span class="eq">Разом ≈ <b class="${cls}">${fmtD(r.u)}</b> · ${r.u>0?'мені винні':'я винен'}</span>`:'';
-  return `<button type="button" class="cl${r.archived?' archived':''}" data-act="clientjournal" data-v="${esc(r.id)}"><span class="n">${esc(r.name)}${eq?'<br>'+eq:''}</span><span class="b">${lines}</span></button>`;
+  return `<button type="button" class="cl${r.archived?' archived':''}" data-act="clientjournal" data-v="${esc(r.id)}"><span class="n${off?' offn':''}">${esc(r.name)}${eq?'<br>'+eq:''}</span><span class="b">${lines}</span></button>`;
 }
 function clientsBody(M){
   const rows=clientRows(M).filter(r=>!r.archived||Math.abs(r.u)>=0.5);
   let h=dispToggle()+`<div class="duo"><div class="stat click" data-act="accgo" data-v="|||cli"><div class="l">Мені винні ›</div><div class="v pos">${fmtD(M.owedToMe)}</div><div class="bd">${curBreak(M.owedCur,1)}</div></div><div class="stat click" data-act="accgo" data-v="|||cli"><div class="l">Я винен ›</div><div class="v neg">${fmtD(-M.iOwe)}</div><div class="bd">${curBreak(M.oweCur,-1)}</div></div></div>`+rateNote(M);
   h+=missingWarn(M);
-  const off=rows.filter(r=>clientKind(r.id)==='bank'),norm=rows.filter(r=>clientKind(r.id)!=='bank');
-  h+=norm.length?`<div class="clients">${norm.map(clientRowHtml).join('')}</div>`:`<div class="empty-state">Клієнтів ще немає.</div>`;
-  if(off.length)h+=`<h2>Поза готівкою</h2><div class="legend" style="margin:-4px 0 8px">Гроші, передані на рахунки ТОВ. Не рахуються ні в «Мені винні», ні в касах.</div><div class="clients">${off.map(clientRowHtml).join('')}</div>`;
+  /* Короткий список: з боргом (не 0) + «%%%» (відсотки інвестору) завжди. Решта (0) — у розгорнутому */
+  const show=r=>Math.abs(r.u)>=0.5||clientKind(r.id)==='interest';
+  const off=rows.filter(r=>clientKind(r.id)==='bank'),all=rows.filter(r=>clientKind(r.id)!=='bank');
+  const norm=ui.cliAll?all:all.filter(show),hidden=all.length-all.filter(show).length+off.filter(r=>!show(r)).length;
+  h+=norm.length?`<div class="clients">${norm.map(clientRowHtml).join('')}</div>`:`<div class="empty-state">${all.length?'Боргів немає — усі розраховані.':'Клієнтів ще немає.'}</div>`;
+  if(hidden||ui.cliAll)h+=`<button class="btn" type="button" data-act="cliall" style="width:100%;margin:8px 0">${ui.cliAll?'Показати лише з боргом':`Показати всіх (ще ${hidden} з нулем)`}</button>`;
+  const offS=ui.cliAll?off:off.filter(show);
+  if(offS.length)h+=`<h2>Поза готівкою</h2><div class="legend" style="margin:-4px 0 8px">Гроші, передані на рахунки ТОВ. Не рахуються ні в «Мені винні», ні в касах.</div><div class="clients">${offS.map(clientRowHtml).join('')}</div>`;
   if(canWrite)h+=`<div class="addrow"><input id="nc-name" placeholder="Новий клієнт, напр. Петро"><button class="btn" type="button" data-act="addclient">Додати</button></div>`;
   h+=`<div class="legend">Натисніть на клієнта, щоб побачити всі розрахунки з ним. Червоним з «−» — я винен, зеленим без знака — винен мені. «Разом» — усе в гривні за поточним курсом.</div>`;
   return h;
@@ -1627,6 +1633,7 @@ document.addEventListener('click',async e=>{
     case 'intok':interestConfirm();break;
     case 'intlater':ls('bs.intSnooze',todayStr());intState=null;closeSheet();toast('Нагадаю завтра');break;
     case 'intskip':{const x=intState;if(x){const c=cloneCfg();c.acct=c.acct||{};c.acct.interestSkip=Object.assign({},c.acct.interestSkip,{[x.inv+'|'+x.month]:true});saveCfg(c,true);intDone.add(x.inv+'|'+x.month);}intState=null;intShown='';closeSheet();toast('Цього місяця не нараховуємо');break;}
+    case 'cliall':ui.cliAll=!ui.cliAll;render();break;
     case 'fxdet':ui.acc.fxDetail=v==='1';render();window.scrollTo(0,0);break;
     case 'acconly':ui.acc.acc='';ui.acc.an='';ui.acc.only=v;render();window.scrollTo(0,0);break;
     case 'anopen':ui.acc.an=v;render();window.scrollTo(0,0);break;
