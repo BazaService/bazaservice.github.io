@@ -308,7 +308,7 @@ tr.badrow td{background:var(--out-soft);color:var(--out);font-weight:700}
   <a href="#zvit" data-tab="zvit"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Звіт<span class="badge" id="badge" hidden></span></a>
 </div></nav>
 <div id="sheet-root"></div>
-<div class="ver" id="ver">версія 24</div>
+<div class="ver" id="ver">версія 25</div>
 
 <script type="module">
 let initializeApp,getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,fdoc,fcol,setDoc,getDoc,fsnap,writeBatch,firebaseConfig;
@@ -1160,7 +1160,7 @@ function accBody(M){
     h+=`<div class="crumbs">${crumbs.join(' › ')} › <b>${esc(a.acc)} ${esc(accName(a.acc))}</b></div>`;
     if(!ks.length)return h+`<div class="empty-state">За цей період проводок немає.</div>`;
     const curs=x=>{const c=Object.keys(x.cur).filter(k=>x.cur[k]);return c.length?`<span class="an">${c.map(k=>fmt(x.cur[k],k)).join(' · ')}</span>`:'';};
-    h+=`<div class="tbl-wrap"><table class="osv"><thead>${head.replace('Рахунок','Аналітика')}</thead><tbody>${ks.map(k=>`<tr class="click" data-act="anopen" data-v="${esc(k)}"><td>${esc(anLabel(k))} ›${curs(O[k])}${opn(O[k])}</td>${cells(O[k])}</tr>`).join('')}</tbody></table></div>`;
+    h+=`<div class="tbl-wrap"><table class="osv"><thead>${head.replace('Рахунок','Аналітика')}</thead><tbody>${ks.map(k=>`<tr class="click" data-act="anopen" data-v="${esc(k)}"><td>${esc(anLabel(k))} ›${curs(O[k])}${opn(O[k])}</td>${cells(O[k])}</tr>`).join('')}${(()=>{const t={open:0,dt:0,kt:0,close:0,cur:{}};for(const k of ks){t.open+=O[k].open;t.dt+=O[k].dt;t.kt+=O[k].kt;t.close+=O[k].close;}return `<tr class="total"><td>Разом${a.month&&r2(t.open)?`<span class="an">на початок ${fmtS(t.open)}</span>`:''}</td>${cells(t)}</tr>`;})()}</tbody></table></div>`;
     h+=`<div class="okline">Натисніть рядок, щоб побачити проводки.</div>`;
     return h;
   }
