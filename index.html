@@ -98,7 +98,7 @@ td.ind{padding-left:22px}
 tr.click{cursor:pointer}.stat.click,.hero.click{cursor:pointer}.stat.click:active,.hero.click:active{opacity:.75}tr.click:active td{background:var(--surface-2)}
 td .an{display:block;font-size:12px;color:var(--muted);font-weight:400}
 td.code{font-weight:800}
-.cl .n.offn{color:#d4a20c}
+.cl .n.offn,.offv{color:#d4a20c}.stat.offs{border-color:#d4a20c}
 .upd-bar{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;background:var(--text);color:var(--bg);border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.3)}.upd-bar button{background:var(--bg);color:var(--text);border:0;border-radius:10px;padding:8px 14px;font-weight:800;font-size:15px}
 .fxn{display:block;font-size:12.5px;line-height:1.4;margin:4px 0 2px;font-weight:400}.fxl{display:block;margin-top:5px}.fxr{font-weight:700}
 .acl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:8px;align-items:center;margin:6px 0}.acl span{font-size:14px;overflow-wrap:anywhere}.acl select{width:100%;min-width:0}.acc-sub{display:block;margin:14px 0 4px}
@@ -308,7 +308,7 @@ tr.badrow td{background:var(--out-soft);color:var(--out);font-weight:700}
   <a href="#zvit" data-tab="zvit"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Звіт<span class="badge" id="badge" hidden></span></a>
 </div></nav>
 <div id="sheet-root"></div>
-<div class="ver" id="ver">версія 23</div>
+<div class="ver" id="ver">версія 24</div>
 
 <script type="module">
 let initializeApp,getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,fdoc,fcol,setDoc,getDoc,fsnap,writeBatch,firebaseConfig;
@@ -892,7 +892,7 @@ function panelBody(M){
     <div class="stat click" ${g('pl',m)}><div class="l">P&amp;L за ${esc(monthLabel(m).split(' ')[0].toLowerCase())} ›</div><div class="v ${sgn(plM)}">${fmtD(plM,true)}</div></div>
     <div class="stat click" ${g('pl','')}><div class="l">P&amp;L з початку ›</div><div class="v ${sgn(M.plAll)}">${fmtD(M.plAll,true)}</div></div>
     <div class="stat click" ${g('fx','')}><div class="l">Курсова різниця ›</div><div class="v ${sgn(M.fxDiff)}">${fmtD(M.fxDiff,true)}</div>${fxNeedLine(M)?`<div class="bd">${esc(fxNeedLine(M))}</div>`:''}</div>${Math.abs(M.offCash)>=0.5?`
-    <div class="stat click" ${g('bank','')}><div class="l">Передано в безготівку ›</div><div class="v">${fmtD(M.offCash)}</div><div class="bd">на рахунки ТОВ — не в касах і не борг</div></div>`:''}
+    <div class="stat click offs" ${g('bank','')}><div class="l">Передано в безготівку ›</div><div class="v offv">${fmtD(M.offCash)}</div><div class="bd">на рахунки ТОВ — не в касах і не борг</div></div>`:''}
   </div>`;
   h+=`<div class="check">Баланс = P&amp;L з початку + курсова різниця${Math.abs(M.offCash)>=0.5?' − передано в безготівку':''}. ${rateLine(M)}</div>`;
   h+=missingWarn(M);
@@ -1085,7 +1085,7 @@ function reportBody(M){
     h+=`<tr class="sec"><td>Основні засоби</td><td>${fmtU(tOz)}</td></tr>`;
     for(const {o,u} of oz)h+=`<tr class="click" data-act="opview" data-v="${esc(o.day+'|'+o.id)}"><td class="ind">${esc(o.assetName||'без назви')} ›</td><td>${fmtU(u)}</td></tr>`;
     h+=`<tr class="total click" data-act="accgo" data-v="${esc('||'+(m||'')+'|pl')}"><td>Результат (P&amp;L) ›</td><td class="${sgn(res)}">${fmtU(res,true)}</td></tr>`;
-    if(!m)h+=`<tr ${gt('fx')}><td>Курсова різниця ›</td><td class="${sgn(M.fxDiff)}">${fmtU(M.fxDiff,true)}</td></tr>${Math.abs(M.offCash)>=0.5?`<tr ${gt('bank')}><td>Передано в безготівку ›</td><td>${fmtU(-M.offCash)}</td></tr>`:''}<tr class="total click" data-act="accgo" data-v="||"><td>Баланс ›</td><td class="${sgn(M.balance)}">${fmtU(M.balance)}</td></tr>`;
+    if(!m)h+=`<tr ${gt('fx')}><td>Курсова різниця ›</td><td class="${sgn(M.fxDiff)}">${fmtU(M.fxDiff,true)}</td></tr>${Math.abs(M.offCash)>=0.5?`<tr ${gt('bank')}><td>Передано в безготівку ›</td><td class="offv">${fmtU(-M.offCash)}</td></tr>`:''}<tr class="total click" data-act="accgo" data-v="||"><td>Баланс ›</td><td class="${sgn(M.balance)}">${fmtU(M.balance)}</td></tr>`;
     h+=`</tbody></table></div>`;
     const spent=tExp+tOz;
     if(spent>0){
