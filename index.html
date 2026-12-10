@@ -308,7 +308,7 @@ tr.badrow td{background:var(--out-soft);color:var(--out);font-weight:700}
   <a href="#zvit" data-tab="zvit"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Звіт<span class="badge" id="badge" hidden></span></a>
 </div></nav>
 <div id="sheet-root"></div>
-<div class="ver" id="ver">версія 25</div>
+<div class="ver" id="ver">версія 26</div>
 
 <script type="module">
 let initializeApp,getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,fdoc,fcol,setDoc,getDoc,fsnap,writeBatch,firebaseConfig;
@@ -1014,7 +1014,10 @@ function opTitle(o){
 function signed(list){return list.map(([,cur,a])=>`<span class="${a<0?'c-out':'c-in'}">${fmt(a,cur,true)}</span>`).join('');}
 function opAmount(o){
   if(ui.f.box)return signed(effects(o).filter(x=>x[0]===ui.f.box));
-  if(ui.f.client)return signed(clientEffects(o).filter(x=>x[0]===ui.f.client));
+  /* По клієнту — з боку каси: віддали клієнту = «−» червоним, клієнт повернув/заплатив = «+» зеленим.
+     Витрата/дохід через клієнта (без каси) — як витрата «−» / дохід «+». */
+  if(ui.f.client){if(o.payVia==='client')return signed([[null,o.cur,o.type==='expense'?-o.amount:o.amount]]);
+    return signed(clientEffects(o).filter(x=>x[0]===ui.f.client).map(x=>[x[0],x[1],-x[2]]));}
   if(o.type==='transfer')return `<span class="c-move">↔ ${fmt(o.amount,o.cur)}</span>`;
   if(o.payVia==='client')return signed([[null,o.cur,o.type==='expense'?-o.amount:o.amount]]);
   return signed(effects(o));
@@ -1022,7 +1025,7 @@ function opAmount(o){
 function journalBody(M){
   const ops=filteredOps(M.ops);
   let legend='';
-  if(ui.f.client){const r=rowFor(M,ui.f.client);const ks=sortCurs(Object.keys(r.bal).filter(k=>Math.abs(r.bal[k])>=0.005));legend=`<div class="legend">Сальдо ${esc(r.name)}: ${ks.length?ks.map(k=>`<b class="${r.bal[k]>0?'pos':'neg'}">${r.bal[k]>0?'винен вам':'ви винні'} ${fmt(Math.abs(r.bal[k]),k)}</b>`).join(', '):'розраховані'}. У списку «+» — клієнт винен вам більше, «−» — ви йому.</div>`;}
+  if(ui.f.client){const r=rowFor(M,ui.f.client);const ks=sortCurs(Object.keys(r.bal).filter(k=>Math.abs(r.bal[k])>=0.005));legend=`<div class="legend">Сальдо ${esc(r.name)}: ${ks.length?ks.map(k=>`<b class="${r.bal[k]>0?'pos':'neg'}">${r.bal[k]>0?'винен вам':'ви винні'} ${fmt(Math.abs(r.bal[k]),k)}</b>`).join(', '):'розраховані'}. У списку — рух грошей у касі: «−» червоним — віддали клієнту, «+» зеленим — клієнт повернув або заплатив.</div>`;}
   if(!ops.length)return legend+`<div class="empty-state" style="margin-top:14px">${M.ops.length?'Немає операцій за цими фільтрами.':'<b>Журнал порожній.</b> Натисніть «+», щоб записати першу операцію.'}</div>`;
   const byDay={};for(const o of ops)(byDay[o.date]=byDay[o.date]||[]).push(o);
   const ds=Object.keys(byDay).sort().reverse();
