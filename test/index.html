@@ -98,7 +98,8 @@ td.ind{padding-left:22px}
 tr.click{cursor:pointer}.stat.click,.hero.click{cursor:pointer}.stat.click:active,.hero.click:active{opacity:.75}tr.click:active td{background:var(--surface-2)}
 td .an{display:block;font-size:12px;color:var(--muted);font-weight:400}
 td.code{font-weight:800}
-.cl .n.offn,.offv{color:#d4a20c}.stat.offs{border-color:#d4a20c}
+.cl .n.offn,.offv{color:#d4a20c}
+.orow .nm-in{flex:1;min-width:0;font-size:16px;border:0;background:transparent;color:inherit;padding:6px 0;font-weight:600}.orow .nm-in:focus{outline:none;border-bottom:2px solid var(--text)}.stat.offs{border-color:#d4a20c}
 .upd-bar{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;background:var(--text);color:var(--bg);border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.3)}.upd-bar button{background:var(--bg);color:var(--text);border:0;border-radius:10px;padding:8px 14px;font-weight:800;font-size:15px}
 .fxn{display:block;font-size:12.5px;line-height:1.4;margin:4px 0 2px;font-weight:400}.fxl{display:block;margin-top:5px}.fxr{font-weight:700}
 .acl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:8px;align-items:center;margin:6px 0}.acl span{font-size:14px;overflow-wrap:anywhere}.acl select{width:100%;min-width:0}.acc-sub{display:block;margin:14px 0 4px}
@@ -308,7 +309,7 @@ tr.badrow td{background:var(--out-soft);color:var(--out);font-weight:700}
   <a href="#zvit" data-tab="zvit"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Звіт<span class="badge" id="badge" hidden></span></a>
 </div></nav>
 <div id="sheet-root"></div>
-<div class="ver" id="ver">версія 28</div>
+<div class="ver" id="ver">версія 29</div>
 
 <script type="module">
 let initializeApp,getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,fdoc,fcol,setDoc,getDoc,fsnap,writeBatch,firebaseConfig;
@@ -1308,6 +1309,15 @@ function openSalary(m,M){
   <div class="small muted" style="margin-top:8px">Нарахування — витрата «${SAL_CAT}» цього місяця. Під іменем — аванс (він винен нам) або наш борг йому. «Виплатити» = нараховано − аванс. Виплата решти — звичайне «Клієнту» з каси.</div>`);
   salRecalc();
 }
+/* Перейменування виду: нова назва в списку + catAlias{стара: нова}; старі записи показуються під новою назвою */
+function renameCat(k,i,nw,el){
+  const c=cloneCfg();const old=c[k][i];nw=(nw||'').trim();
+  if(!nw||nw===old){if(el)el.value=old;return;}
+  if(c[k].includes(nw)){toast('Такий вид уже є');if(el)el.value=old;return;}
+  c[k][i]=nw;c.catAlias=Object.assign({},c.catAlias);for(const a in c.catAlias)if(c.catAlias[a]===old)c.catAlias[a]=nw;c.catAlias[old]=nw;delete c.catAlias[nw];
+  if(c.acct){for(const g of ['exp','inc'])if(c.acct[g]&&c.acct[g][old]!=null){c.acct[g]=Object.assign({},c.acct[g]);c.acct[g][nw]=c.acct[g][old];delete c.acct[g][old];}}
+  saveCfg(c);toast('Перейменовано — старі записи теж');
+}
 function salRecalc(){
   const x=salState;if(!x)return;let t=0,tp=0;
   x.emps.forEach((e,i)=>{const el=document.querySelector(`[data-sal="${i}"]`);const v=num(el&&el.value)||0;e.v=v>0?r2(v):0;t+=e.v;const pay=r2(e.v-e.bal);tp+=Math.max(0,pay);
@@ -1390,7 +1400,7 @@ function settingsBody(M){
   for(const x of cl){h+=`<div class="li${x.archived?' archived':''}"><input id="sc-${esc(x.id)}" value="${esc(x.name)}" data-sc="${esc(x.id)}" aria-label="Клієнт"${canWrite?'':' disabled'}><button class="btn" type="button" data-act="carch" data-v="${esc(x.id)}"${canWrite?'':' disabled'}>${x.archived?'Повернути':'В архів'}</button></div>`;}
   if(!cl.length)h+=`<div class="muted small">Клієнтів ще немає.</div>`;
   h+=`</div>${canWrite?`<div class="addrow"><input id="nc-name2" placeholder="Новий клієнт"><button class="btn" type="button" data-act="addclient2">Додати</button></div>`:''}</div>`;
-  const chips=(key,title,ph)=>`<h2>${title}</h2><div class="card"><div class="olist">${c[key].map((x,i)=>`<div class="orow"><span class="nm">${esc(x)}</span>${canAdmin?`<span class="ctl">${key!=='currencies'&&x!==INT_CAT&&x!==SAL_CAT?`<button class="mv" type="button" aria-label="Перейменувати ${esc(x)}" data-act="renchip" data-k="${key}" data-i="${i}">✎</button>`:''}${arrows('mvchip',key,i,c[key].length)}<button class="mv del" type="button" aria-label="Видалити ${esc(x)}" data-act="rmchip" data-k="${key}" data-i="${i}">×</button></span>`:''}</div>`).join('')}</div>${canAdmin?`<div class="addrow"><input id="add-${key}" placeholder="${ph}"><button class="btn" type="button" data-act="addchip" data-k="${key}">Додати</button></div>`:''}</div>`;
+  const chips=(key,title,ph)=>`<h2>${title}</h2><div class="card"><div class="olist">${c[key].map((x,i)=>`<div class="orow">${canAdmin&&key!=='currencies'&&x!==INT_CAT&&x!==SAL_CAT?`<input class="nm-in" value="${esc(x)}" data-cren="${key}" data-i="${i}" aria-label="Назва виду">`:`<span class="nm">${esc(x)}</span>`}${canAdmin?`<span class="ctl">${arrows('mvchip',key,i,c[key].length)}<button class="mv del" type="button" aria-label="Видалити ${esc(x)}" data-act="rmchip" data-k="${key}" data-i="${i}">×</button></span>`:''}</div>`).join('')}</div>${canAdmin?`<div class="addrow"><input id="add-${key}" placeholder="${ph}"><button class="btn" type="button" data-act="addchip" data-k="${key}">Додати</button></div>`:''}</div>`;
   h+=chips('categories','Види витрат','Напр. Електрика');
   h+=chips('incomeCategories','Види доходу','Напр. Повернення за товар');
   h+=chips('currencies','Валюти','Код, напр. PLN');
@@ -1687,11 +1697,6 @@ document.addEventListener('click',async e=>{
     case 'goaudit':location.hash='#zminy';break;
     case 'accgo':{const [acc,an,m,only]=v.split('|');ui.acc={month:m||'',org:'',acc:acc||'',an:an||'',only:only||'',fxDetail:false};if(ui.tab==='rakhunky')render(true);else location.hash='#rakhunky';break;}
     case 'accopen':ui.acc.acc=v;ui.acc.an='';if(!v)ui.acc.only='';render();window.scrollTo(0,0);break;
-    case 'renchip':{if(!canAdmin)break;const k=el.dataset.k,i=+el.dataset.i;const c=cloneCfg();const old=c[k][i];const nw=(prompt('Нова назва для «'+old+'»:',old)||'').trim();
-      if(!nw||nw===old)break;if(c[k].includes(nw)){toast('Такий вид уже є');break;}
-      c[k][i]=nw;c.catAlias=Object.assign({},c.catAlias);for(const a in c.catAlias)if(c.catAlias[a]===old)c.catAlias[a]=nw;c.catAlias[old]=nw;delete c.catAlias[nw];
-      if(c.acct){for(const g of ['exp','inc'])if(c.acct[g]&&c.acct[g][old]!=null){c.acct[g]=Object.assign({},c.acct[g]);c.acct[g][nw]=c.acct[g][old];delete c.acct[g][old];}}
-      saveCfg(c);toast('Перейменовано — старі записи теж');break;}
     case 'intok':interestConfirm();break;
     case 'salok':salaryConfirm();break;
     case 'sallater':ls('bs.salSnooze',todayStr());salState=null;closeSheet();toast('Нагадаю завтра');break;
@@ -1756,7 +1761,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.roleuid&&isOwner){saveRole(t.dataset.roleuid,{role:t.value});return;}
   if(t.dataset.roleboxuid&&isOwner){saveRole(t.dataset.roleboxuid,{box:t.value});return;}
 });
-document.addEventListener('change',e=>{const t=e.target;if(t.dataset.f&&form&&!t.dataset.redraw){form[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;updateHints();}});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.cren&&canAdmin){renameCat(t.dataset.cren,+t.dataset.i,t.value,t);return;}if(t.dataset.f&&form&&!t.dataset.redraw){form[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;updateHints();}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('sheet-root').innerHTML)closeSheet();});
 window.addEventListener('hashchange',()=>{setTabFromHash();render(true);window.scrollTo(0,0);});
 
