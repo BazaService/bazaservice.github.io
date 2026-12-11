@@ -1,5 +1,5 @@
 // Версія еталону: збільшувати, коли змінюються дані еталону. Якщо в базі старіша — «Перевірка» попросить скинути.
-export const ETALON_VER = 5;
+export const ETALON_VER = 6;
 // Еталонні дані для тестової версії і очікувані результати. Погоджено з власником 26.11.2026.
 // Усі суми круглі. Витрат у валюті немає (як у житті). Курс: 01 обмін по 40, 15 обмін по 42 → сьогодні 42.
 //
@@ -15,16 +15,19 @@ export const ETALON_VER = 5;
 //  12 число: «Клієнту «Банківський рахунок» 1 000 ₴ з Каси Б» — поклали готівку на рахунок ТОВ.
 //    Тип «Банк» — поза готівкою: не в касах, не в «Мені винні», не витрата; окремо «Передано в безготівку: 1 000».
 //    Каса Б 500, у касах 38 300, баланс −3 620 = P&L −2 420 + курсова −200 − передано 1 000. (Погоджено 02.12.2026.)
+//  10 число: аванс працівнику «Петро» 300 ₴ з Каси Б («Клієнту»; тип «Працівник» → рахунок 66; не витрата).
+//  25 число: нараховано Петру «ЗП штат» 800 ₴ (вікно зарплати) → Петру ми винні 500.
+//    Каса Б 200, у касах 38 000; витрати місяця 2 720; P&L −3 220; Я винен 42 920; баланс −4 420. (Погоджено 11.12.2026.)
 //
-//  Каса А: 4000 − 1000 − 1000 − 1000 − 1000 + 8400 = 8 400 ₴ і 1000 − 100 − 200 = 700 $.  Каса Б: 1000 − 500 + 500 + 500 − 1000 (на рахунок ТОВ) = 500 ₴.
-//  У касах: 8 900 + 700 × 42 = 38 300.  Інвестору винні 1 000 $ = 42 000.  Клієнт винен 500.
+//  Каса А: 4000 − 1000 − 1000 − 1000 − 1000 + 8400 = 8 400 ₴ і 1000 − 100 − 200 = 700 $.  Каса Б: 1000 − 500 + 500 + 500 − 1000 (на рахунок ТОВ) − 300 (аванс Петру) = 200 ₴.
+//  У касах: 8 600 + 700 × 42 = 38 000.  Інвестору винні 1 000 $ = 42 000.  Клієнт винен 500.
 //  Я винен: 42 000 + 420 (відсотки) = 42 420.  Баланс: 39 300 + 500 − 42 420 = −2 620.  P&L: 500 − 1 500 − 1 000 − 420 = −2 420.
 //  Курсова різниця −200: обмін 100 $ по 40 при курсі сьогодні 42 → −200; обмін 200 $ по 42 → 0. Треба докупити 310 $ (маємо 700, винні 1 000 + 10).
 //
-//  Рахунки (FIFO-партії): 301 = 8 900; 31 = 1 000 (передано в безготівку); 302 = 700 $ (облік по 40 = 28 000, переоцінка до 42 → 29 400);
-//    377 = 500; 60 = −42 000; 684 = −420 (відсотки до сплати); 91 = 1 500; 949 = 1 000 (ОЗ); 951 = 420 (відсотки); 719 = −500;
+//  Рахунки (FIFO-партії): 301 = 8 600; 66 = −500 (ЗП до виплати); 31 = 1 000 (передано в безготівку); 302 = 700 $ (облік по 40 = 28 000, переоцінка до 42 → 29 400);
+//    377 = 500; 60 = −42 000; 684 = −420 (відсотки до сплати); 91 = 2 300 (Ремонт, Зарплата, ЗП штат 800); 949 = 1 000 (ОЗ); 951 = 420 (відсотки); 719 = −500;
 //    714 = −1 800 (обмін 200 $ дорожче на 400 + переоцінка каси 1 400), 945 = 2 000 (переоцінка боргу інвестору) → курсова −200.
-//    Оборот Дт = Оборот Кт = 62 720 (усі проводки, разом з переоцінкою). Сума сальдо = 0.
+//    Оборот Дт = Оборот Кт = 63 820 (усі проводки, разом з переоцінкою). Сума сальдо = 0.
 
 export function etalonData(month) {
   const d = n => month + '-' + String(n).padStart(2, '0');
@@ -49,6 +52,8 @@ export function etalonData(month) {
     op(8,  { type: 'clientIn',  client: 'c-cl', to: 'b-b', amount: 500, comment: 'Еталон: клієнт повернув' }),
     op(10, { type: 'expense',   payVia: 'box', from: 'b-a', amount: 900, category: 'Ремонт', deleted: true, comment: 'Еталон: ВИДАЛЕНА, не має рахуватись' }),
     op(15, { type: 'exchange',  from: 'b-a', to: 'b-a', cur: 'USD', amount: 200, cur2: 'UAH', amount2: 8400, rate: 42, comment: 'Еталон: обмін 200 $ по 42 (курс зріс)' }),
+    op(10, { type: 'clientOut', client: 'c-emp', from: 'b-b', amount: 300, comment: 'Еталон: аванс Петру' }),
+    op(25, { type: 'expense', payVia: 'client', client: 'c-emp', amount: 800, category: 'ЗП штат', salaryFor: { month }, comment: 'Еталон: зарплата Петру за місяць' }),
     op(12, { type: 'clientOut', client: 'c-bank', from: 'b-b', amount: 1000, comment: 'Еталон: поклали готівку на рахунок ТОВ' }),
     op(25, { type: 'expense', payVia: 'client', client: 'c-int', cur: 'USD', amount: 10, rate: 42, category: 'Відсотки інвестору', interestFor: { client: 'c-inv', month, pct: 1, parts: { [month]: 10 } }, comment: 'Еталон: відсотки інвестору за місяць (25-го)' }),
   ];
@@ -59,9 +64,9 @@ export function etalonData(month) {
       boxes: [{ id: 'b-a', name: 'Каса А', archived: false }, { id: 'b-b', name: 'Каса Б', archived: false }],
       categories: ['Ремонт', 'Зарплата', 'Інше'], incomeCategories: ['Інший дохід'],
       currencies: ['UAH', 'USD'], rates: {}, legacyNames: { etalon: 'Еталон' }, etalonMonth: month, etalonVer: ETALON_VER,
-      acct: { clients: { 'c-inv': 'investor' }, exp: {}, inc: {}, interest: { 'c-inv': { pct: 1, from: month + '-01', cur: 'USD' } } }
+      acct: { clients: { 'c-inv': 'investor', 'c-emp': 'employee' }, exp: {}, inc: {}, interest: { 'c-inv': { pct: 1, from: month + '-01', cur: 'USD' } } }
     },
-    clients: { 'c-inv': { name: 'Інвестор', archived: false }, 'c-cl': { name: 'Клієнт', archived: false }, 'c-int': { name: '%%% Інвестор', archived: false }, 'c-bank': { name: 'Банківський рахунок', archived: false } },
+    clients: { 'c-inv': { name: 'Інвестор', archived: false }, 'c-cl': { name: 'Клієнт', archived: false }, 'c-int': { name: '%%% Інвестор', archived: false }, 'c-bank': { name: 'Банківський рахунок', archived: false }, 'c-emp': { name: 'Петро', archived: false } },
     days
   };
 }
@@ -69,24 +74,25 @@ export function etalonData(month) {
 export const EXPECTED = [
   { group: 'Каси',    label: 'Каса А, гривня',            key: 'box:b-a:UAH', value: 8400,   cur: 'UAH' },
   { group: 'Каси',    label: 'Каса А, долари',            key: 'box:b-a:USD', value: 700,    cur: 'USD' },
-  { group: 'Каси',    label: 'Каса Б, гривня',            key: 'box:b-b:UAH', value: 500,   cur: 'UAH' },
+  { group: 'Каси',    label: 'Каса Б, гривня',            key: 'box:b-b:UAH', value: 200,   cur: 'UAH' },
   { group: 'Каси',    label: 'Каса Б, долари',            key: 'box:b-b:USD', value: 0,      cur: 'USD' },
-  { group: 'Каси',    label: 'У касах (усе в гривні)',    key: 'cash',        value: 38300,  cur: 'UAH' },
+  { group: 'Каси',    label: 'У касах (усе в гривні)',    key: 'cash',        value: 38000,  cur: 'UAH' },
   { group: 'Клієнти', label: 'Інвестор, долари',          key: 'cli:c-inv:USD', value: -1000, cur: 'USD' },
   { group: 'Клієнти', label: 'Клієнт, гривня',            key: 'cli:c-cl:UAH',  value: 500,   cur: 'UAH' },
   { group: 'Клієнти', label: '%%% Інвестор (відсотки), долари', key: 'cli:c-int:USD', value: -10, cur: 'USD' },
+  { group: 'Клієнти', label: 'Петро (працівник): ми винні', key: 'cli:c-emp:UAH', value: -500, cur: 'UAH' },
   { group: 'Клієнти', label: 'Мені винні',                key: 'owed',        value: 500,    cur: 'UAH' },
-  { group: 'Клієнти', label: 'Я винен',                   key: 'owe',         value: 42420,  cur: 'UAH' },
-  { group: 'Гроші',   label: 'Баланс',                    key: 'balance',     value: -3620,  cur: 'UAH' },
-  { group: 'Гроші',   label: 'P&L з початку',             key: 'plAll',       value: -2420,  cur: 'UAH' },
-  { group: 'Гроші',   label: 'P&L за місяць',             key: 'plMonth',     value: -2420,  cur: 'UAH' },
+  { group: 'Клієнти', label: 'Я винен',                   key: 'owe',         value: 42920,  cur: 'UAH' },
+  { group: 'Гроші',   label: 'Баланс',                    key: 'balance',     value: -4420,  cur: 'UAH' },
+  { group: 'Гроші',   label: 'P&L з початку',             key: 'plAll',       value: -3220,  cur: 'UAH' },
+  { group: 'Гроші',   label: 'P&L за місяць',             key: 'plMonth',     value: -3220,  cur: 'UAH' },
   { group: 'Гроші',   label: 'Курсова різниця',           key: 'fx',          value: -200,      cur: 'UAH' },
   { group: 'Гроші',   label: 'Передано в безготівку (рахунок ТОВ)', key: 'offcash', value: 1000, cur: 'UAH' },
   { group: 'Гроші',   label: 'Треба докупити доларів',    key: 'need:USD',    value: 310,       cur: 'USD' },
   { group: 'Звіт',    label: 'Доходи за місяць',          key: 'month:inc',   value: 500,     cur: 'UAH' },
-  { group: 'Звіт',    label: 'Витрати за місяць (без ОЗ, з відсотками)', key: 'month:exp',  value: 1920,    cur: 'UAH' },
+  { group: 'Звіт',    label: 'Витрати за місяць (без ОЗ, з відсотками)', key: 'month:exp',  value: 2720,    cur: 'UAH' },
   { group: 'Звіт',    label: 'Основні засоби за місяць',  key: 'month:oz',    value: 1000,    cur: 'UAH' },
-  { group: 'Рахунки', label: '301 Каса в гривні',          key: 'acc:301',     value: 8900,   cur: 'UAH' },
+  { group: 'Рахунки', label: '301 Каса в гривні',          key: 'acc:301',     value: 8600,   cur: 'UAH' },
   { group: 'Рахунки', label: '302 Каса в валюті (у гривні)', key: 'acc:302',   value: 29400,  cur: 'UAH' },
   { group: 'Рахунки', label: '302 Каса в валюті, долари',  key: 'acccur:302:USD', value: 700, cur: 'USD' },
   { group: 'Рахунки', label: '377 Інші дебітори (Клієнт)',  key: 'acc:377',    value: 500,    cur: 'UAH' },
@@ -94,17 +100,19 @@ export const EXPECTED = [
   { group: 'Рахунки', label: '684 Відсотки до сплати, кредит', key: 'acc:684',  value: -420,   cur: 'UAH' },
   { group: 'Рахунки', label: '951 Відсотки за позиками',    key: 'acc:951',    value: 420,    cur: 'UAH' },
   { group: 'Рахунки', label: '31 Передано на рахунки (поза готівкою)', key: 'acc:31', value: 1000, cur: 'UAH' },
-  { group: 'Рахунки', label: '91 Загальновиробничі витрати', key: 'acc:91',    value: 1500,    cur: 'UAH' },
+  { group: 'Рахунки', label: '66 Розрахунки з оплати праці, кредит', key: 'acc:66', value: -500, cur: 'UAH' },
+  { group: 'Рахунки', label: '91 Загальновиробничі витрати', key: 'acc:91',    value: 2300,    cur: 'UAH' },
   { group: 'Рахунки', label: '949 Інші витрати (ОЗ)',      key: 'acc:949',     value: 1000,    cur: 'UAH' },
   { group: 'Рахунки', label: '719 Інші доходи, кредит',    key: 'acc:719',     value: -500,    cur: 'UAH' },
   { group: 'Рахунки', label: '714 − 945 Курсова різниця',  key: 'accfx',       value: -200,      cur: 'UAH' },
-  { group: 'Рахунки', label: 'Оборот Дт (усі проводки)',        key: 'turn:dt',     value: 62720,  cur: 'UAH' },
-  { group: 'Рахунки', label: 'Оборот Кт (усі проводки)',        key: 'turn:kt',     value: 62720,  cur: 'UAH' },
+  { group: 'Рахунки', label: 'Оборот Дт (усі проводки)',        key: 'turn:dt',     value: 63820,  cur: 'UAH' },
+  { group: 'Рахунки', label: 'Оборот Кт (усі проводки)',        key: 'turn:kt',     value: 63820,  cur: 'UAH' },
   { group: 'Рахунки', label: 'Сума всіх сальдо (має бути 0)', key: 'accsum',   value: 0,      cur: 'UAH' },
   { group: 'Відсотки', label: 'Відсотки інвестору за місяць (розрахунок по днях)', key: 'intdue', value: 10, cur: 'USD' },
   { group: 'Відсотки', label: 'Місяців, де ще треба нарахувати', key: 'intpending', value: 0, cur: '' },
+  { group: 'Зарплата', label: 'Місяців, де ще треба нарахувати зарплату', key: 'salpending', value: 0, cur: '' },
   { group: 'Інше',    label: 'Курс долара',               key: 'rate:USD',    value: 42,     cur: 'UAH' },
-  { group: 'Інше',    label: 'Кількість операцій (без видалених)', key: 'ops', value: 12,    cur: '' },
+  { group: 'Інше',    label: 'Кількість операцій (без видалених)', key: 'ops', value: 14,    cur: '' },
 ];
 
 // Фактичне значення показника з розрахунків застосунку (model()).
@@ -127,6 +135,7 @@ export function actualValue(M, ctx, key) {
     case 'rate': return ctx.currentRate(p[1], M.hist);
     case 'ops': return M.ops.length;
     case 'offcash': return M.offCash;
+    case 'salpending': { if (!ctx.salaryPending) return null; const [y, m] = ctx.month.split('-').map(Number); return ctx.salaryPending(M.ops, ctx.month + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0')).filter(x => x === ctx.month).length; }
     case 'intdue': return ctx.interestDue ? ctx.interestDue(M.ops, 'c-inv', ctx.month, 1, ctx.month + '-01', 'USD').amount : null;
     case 'intpending': { if (!ctx.interestPending) return null; const [y, m] = ctx.month.split('-').map(Number); const ld = ctx.month + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0'); return ctx.interestPending(M.ops, ld > '2099' ? ld : ld).length; }
     case 'need': { const c = p[1]; let have = (M.cash[c] || 0), owe = 0; for (const k in M.cli) { const v = (M.cli[k] || {})[c] || 0; if (v > 0) have += v; else owe -= v; } return Math.round((owe - have) * 100) / 100; }
