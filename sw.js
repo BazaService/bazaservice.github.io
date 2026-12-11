@@ -1,6 +1,6 @@
 // Офлайн-режим: застосунок відкривається навіть без інтернету.
 const SCOPE = self.registration.scope;
-const V = 'bs-v26|' + SCOPE;
+const V = 'bs-v28|' + SCOPE;
 const CORE = ['./', './index.html', './firebase-config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   // cache:'reload' — беремо свіжі файли з сайту, а не з кешу браузера, щоб нова версія відкрилась з першого разу

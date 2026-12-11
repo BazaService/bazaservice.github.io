@@ -308,7 +308,7 @@ tr.badrow td{background:var(--out-soft);color:var(--out);font-weight:700}
   <a href="#zvit" data-tab="zvit"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Звіт<span class="badge" id="badge" hidden></span></a>
 </div></nav>
 <div id="sheet-root"></div>
-<div class="ver" id="ver">версія 26</div>
+<div class="ver" id="ver">версія 28</div>
 
 <script type="module">
 let initializeApp,getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,fdoc,fcol,setDoc,getDoc,fsnap,writeBatch,firebaseConfig;
@@ -356,9 +356,11 @@ let cfg=null,days={},clients={};
 
 function r2(n){return Math.round((+n||0)*100)/100;}
 function C(){return cfg||DEFAULT_CFG;}
+/* Перейменовані види витрат/доходу: старі записи не переписуються, а показуються під новою назвою (config.catAlias{стара: нова}) */
+function catName(c){const al=C().catAlias||{};for(let i=0;i<10&&al[c];i++)c=al[c];return c;}
 function allOps(){
   const out=[];
-  for(const d in days){const ops=days[d]||{};for(const id in ops){const o=ops[id];if(o&&!o.deleted&&o.type)out.push(Object.assign({},o,{id,day:d}));}}
+  for(const d in days){const ops=days[d]||{};for(const id in ops){const o=ops[id];if(o&&!o.deleted&&o.type){const x=Object.assign({},o,{id,day:d});if(x.category)x.category=catName(x.category);out.push(x);}}}
   out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.ts||0)-(b.ts||0));
   return out;
 }
@@ -449,7 +451,7 @@ const ACC={
   '301':['Каса в гривні','a'],'302':['Каса в валюті','a'],'31':['Передано на рахунки (поза готівкою)','a'],
   '36':['Розрахунки з покупцями','a'],'371':['Видані аванси','a'],'372':['Підзвітні особи','a'],'377':['Інші дебітори і кредитори','a'],
   '40':['Капітал','p'],'44':['Нерозподілений прибуток','p'],'60':['Позики (інвестор)','p'],'63':['Розрахунки з постачальниками','p'],
-  '641':['Розрахунки за податками','p'],'642':['Військовий збір','p'],'651':['ЄСВ','p'],'66':['Розрахунки з оплати праці','p'],
+  '641':['Розрахунки за податками','p'],'642':['Військовий збір','p'],'651':['ЄСВ','p'],'66':['Розрахунки з оплати праці (працівники)','p'],
   '684':['Відсотки до сплати','p'],'685':['Інші кредитори','p'],
   '702':['Дохід від продажу запчастин','i'],'703':['Дохід від робіт і послуг','i'],'714':['Дохід від курсової різниці','i'],'719':['Інші доходи','i'],
   '90':['Собівартість','e'],'91':['Загальновиробничі витрати','e'],'92':['Адміністративні витрати','e'],'93':['Витрати на збут','e'],
@@ -459,7 +461,7 @@ const ACC_ORDER=['10','20','23','301','302','31','36','371','372','377','40','44
 const ACC_SEC={a:'Активи',p:'Капітал і зобов\'язання',i:'Доходи',e:'Витрати'};
 const EXP_ACCS=['91','92','93','949','951','98','90'];
 const INC_ACCS=['703','702','719'];
-const CLIENT_KINDS={other:['Інший','377'],investor:['Інвестор','60'],interest:['Відсотки інвестору','684'],buyer:['Покупець','36'],supplier:['Постачальник','63'],employee:['Працівник','372'],bank:['Банк — поза готівкою','31']};
+const CLIENT_KINDS={other:['Інший','377'],investor:['Інвестор','60'],interest:['Відсотки інвестору','684'],buyer:['Покупець','36'],supplier:['Постачальник','63'],employee:['Працівник','66'],bank:['Банк — поза готівкою','31']};
 const ORGS=[['cash','Готівка'],['tov','ТОВ «БАЗА СЕРВІС»'],['fop3','ФОП 3 група'],['fop2','ФОП 2 група']];
 const OZ_CAT='Основні засоби';
 function acctCfg(){return C().acct||{};}
@@ -498,6 +500,20 @@ function interestDue(ops,inv,m,pct,from,cur){
    Якщо після 25-го борг змінився — наступного місяця різниця йде рядком «коригування».
    В операції interestFor.parts = {місяць: сума} — за які місяці скільки нараховано (і pct — ставка). */
 const INT_DAY=25;
+/* ---------- Зарплата штату: нарахування 25-го ----------
+   Працівник — клієнт з типом «Працівник» (рахунок 66). Аванс — «Клієнту» (він винен нам), нарахування — витрата «ЗП штат»
+   через працівника (ми винні йому), виплата решти — «Клієнту». Позначка в операції: salaryFor{month}. */
+const SAL_CAT='ЗП штат',SAL_FROM='2026-12';
+function employees(){return Object.keys(clients).filter(id=>!clients[id].archived&&clientKind(id)==='employee');}
+function salaryAccrued(ops,m){const r={};for(const o of ops)if(o.salaryFor&&o.salaryFor.month===m)r[o.client]=r2((r[o.client]||0)+(+o.amount||0));return r;}
+function prevMonth(m){let [y,mm]=m.split('-').map(Number);mm--;if(mm<1){mm=12;y--;}return y+'-'+String(mm).padStart(2,'0');}
+function salaryPending(ops,today){
+  if(!employees().length)return [];
+  const done={},skip=acctCfg().salarySkip||{};for(const o of ops)if(o.salaryFor)done[o.salaryFor.month]=1;
+  const out=[];const from=acctCfg().salaryFrom||SAL_FROM;
+  for(let m=from;m+'-'+String(INT_DAY).padStart(2,'0')<=today;m=nextMonth(m))if(!done[m]&&!skip[m])out.push(m);
+  return out;
+}
 function intParts(o){const f=o.interestFor;return f.parts||{[f.month]:+o.amount||0};}
 function interestPending(ops,today){
   const out=[];const skip=acctCfg().interestSkip||{};
@@ -773,7 +789,8 @@ function render(full){
   }
   const M=model();curM=M;
   document.getElementById('dyn').innerHTML=ui.tab==='kasy'?kasyBody(M):ui.tab==='panel'?panelBody(M):ui.tab==='kliienty'?clientsBody(M):ui.tab==='zhurnal'?journalBody(M):ui.tab==='zvit'?reportBody(M):ui.tab==='zminy'?auditBody():ui.tab==='rakhunky'?accBody(M):ui.tab==='perevirka'?perevirkaBody(M):ui.tab==='moia'?cashierBody(M):settingsBody(M);
-  maybeInterestPrompt(M);
+  /* вікна відсотків/зарплати — лише коли дані «встоялись» (1,5 с без змін), щоб не рахувати по неповних даних */
+  clearTimeout(promptTimer);promptTimer=setTimeout(()=>{if(curM)maybeInterestPrompt(curM);},1500);
 }
 function cashierBody(M){
   const b=myBox();const box=C().boxes.find(x=>x.id===b);
@@ -839,7 +856,7 @@ function perevirkaBody(M){
   const month=(cfg&&cfg.etalonMonth)||thisMonth();
   let ok=0,rows='',g='';
   for(const x of ETA.EXPECTED){
-    const a=ETA.actualValue(M,{currentRate,osv,month,interestDue,interestPending},x.key);
+    const a=ETA.actualValue(M,{currentRate,osv,month,interestDue,interestPending,salaryPending},x.key);
     const good=a!=null&&Math.abs(a-x.value)<0.005;if(good)ok++;
     if(x.group!==g){g=x.group;rows+=`<tr class="sec"><td colspan="3">${esc(g)}</td></tr>`;}
     const f=v=>v==null?'—':(x.cur?fmt(v,x.cur):String(v));
@@ -1234,12 +1251,13 @@ function controlCard(cs,ok){
 }
 
 /* ---------- Вікно: відсотки інвестору в кінці місяця ---------- */
-let intShown='',intState=null;const intDone=new Set();
+let promptTimer=0,intShown='',intState=null;const intDone=new Set();let salShown='',salState=null;const salDone=new Set();
 function todayStr(){const t=new Date();return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');}
 function maybeInterestPrompt(M){
   if(!isOwner||!db||!cfgLoaded||!daysLoaded||!clientsLoaded||document.getElementById('sheet-root').innerHTML||form)return;
   const td=todayStr();if(ls('bs.intSnooze')===td)return;
-  const p=interestPending(M.ops,td).filter(x=>!intDone.has(x.inv+'|'+x.month))[0];if(!p)return;
+  const p=interestPending(M.ops,td).filter(x=>!intDone.has(x.inv+'|'+x.month))[0];
+  if(!p){if(ls('bs.salSnooze')===td)return;const sm=salaryPending(M.ops,td).filter(m=>!salDone.has(m))[0];if(sm&&salShown!==sm){salShown=sm;openSalary(sm,M);}return;}
   const key=p.inv+'|'+p.month;if(intShown===key)return;intShown=key;
   openInterest(p,M);
 }
@@ -1277,6 +1295,36 @@ async function interestConfirm(){
     c.rates=Object.assign({},c.rates,{[x.cfg.cur]:x.rate});saveCfg(c,true);
     intDone.add(x.inv+'|'+x.month);intState=null;intShown='';closeSheet();toast('Відсотки нараховано');
   }catch(e){toast('Не вдалося зберегти. Перевірте інтернет.');}
+}
+
+/* ---------- Вікно: нарахування зарплати штату ---------- */
+function openSalary(m,M){
+  const prev=salaryAccrued(M.ops,prevMonth(m)),now=salaryAccrued(M.ops,m);
+  const emps=employees().map(id=>({id,name:clientName(id),bal:r2((M.cli[id]||{})[BASE]||0),amt:now[id]!=null?'':(prev[id]!=null?prev[id]:'')}));
+  salState={month:m,emps};
+  openSheet('Нарахувати зарплату',`<div class="hint" style="margin-bottom:8px"><b>${esc(monthLabel(m))}</b><br>Впишіть, скільки кожен заробив за місяць. Підставлено суму минулого місяця — виправте, як треба.</div>
+  <div class="tbl-wrap"><table class="osv"><thead><tr><th>Працівник</th><th>Нарахувати</th><th>Виплатити</th></tr></thead><tbody>${emps.map((e,i)=>`<tr><td>${esc(e.name)}<span class="an">${e.bal>0?`аванс ${fmtU(e.bal)}`:e.bal<0?`ми винні ${fmtU(-e.bal)}`:'аванс 0'}</span></td><td><input inputmode="decimal" style="width:84px" value="${esc(String(e.amt))}" data-sal="${i}" aria-label="Нарахувати ${esc(e.name)}"></td><td id="sal-pay-${i}"></td></tr>`).join('')}<tr class="total"><td>Разом</td><td id="sal-tot"></td><td id="sal-pay"></td></tr></tbody></table></div>
+  <div class="row-actions" style="margin-top:12px;flex-wrap:wrap"><button class="btn primary" type="button" data-act="salok">Нарахувати</button><button class="btn" type="button" data-act="sallater">Нагадати завтра</button><button class="btn" type="button" data-act="salskip">Не нараховувати цього місяця</button></div>
+  <div class="small muted" style="margin-top:8px">Нарахування — витрата «${SAL_CAT}» цього місяця. Під іменем — аванс (він винен нам) або наш борг йому. «Виплатити» = нараховано − аванс. Виплата решти — звичайне «Клієнту» з каси.</div>`);
+  salRecalc();
+}
+function salRecalc(){
+  const x=salState;if(!x)return;let t=0,tp=0;
+  x.emps.forEach((e,i)=>{const el=document.querySelector(`[data-sal="${i}"]`);const v=num(el&&el.value)||0;e.v=v>0?r2(v):0;t+=e.v;const pay=r2(e.v-e.bal);tp+=Math.max(0,pay);
+    const c=document.getElementById('sal-pay-'+i);if(c)c.innerHTML=pay>0?`<b>${fmtU(pay)}</b>`:pay<0?`<span class="small">переплата ${fmtU(-pay)}</span>`:'0';});
+  document.getElementById('sal-tot').innerHTML=`<b>${fmtU(r2(t))}</b>`;document.getElementById('sal-pay').innerHTML=`<b>${fmtU(r2(tp))}</b>`;
+}
+async function salaryConfirm(){
+  const x=salState;if(!x)return;salRecalc();const list=x.emps.filter(e=>e.v>0);if(!list.length){toast('Впишіть суми');return;}
+  if(!db)await dbReady;
+  try{
+    const td=todayStr();const date=td<lastDayOf(x.month)?td:lastDayOf(x.month);
+    for(const e of list){const id=uid();const op={type:'expense',date,payVia:'client',from:null,to:null,client:e.id,cur:BASE,amount:e.v,cur2:null,amount2:null,rate:null,category:SAL_CAT,isAsset:false,assetName:null,
+      comment:`Зарплата за ${monthLabel(x.month).toLowerCase()}`,deleted:false,by:me.id,ts:Date.now(),editedBy:null,editedTs:null,salaryFor:{month:x.month}};
+      await putOp(date,id,op);try{await logAudit('create',id,null,op);}catch(err){}}
+    if(!C().categories.includes(SAL_CAT)){const c=cloneCfg();c.categories=[...c.categories,SAL_CAT];saveCfg(c,true);}
+    salDone.add(x.month);salState=null;salShown='';closeSheet();toast('Зарплату нараховано');
+  }catch(err){toast('Не вдалося зберегти. Перевірте інтернет.');}
 }
 
 function accSettings(){
@@ -1342,10 +1390,11 @@ function settingsBody(M){
   for(const x of cl){h+=`<div class="li${x.archived?' archived':''}"><input id="sc-${esc(x.id)}" value="${esc(x.name)}" data-sc="${esc(x.id)}" aria-label="Клієнт"${canWrite?'':' disabled'}><button class="btn" type="button" data-act="carch" data-v="${esc(x.id)}"${canWrite?'':' disabled'}>${x.archived?'Повернути':'В архів'}</button></div>`;}
   if(!cl.length)h+=`<div class="muted small">Клієнтів ще немає.</div>`;
   h+=`</div>${canWrite?`<div class="addrow"><input id="nc-name2" placeholder="Новий клієнт"><button class="btn" type="button" data-act="addclient2">Додати</button></div>`:''}</div>`;
-  const chips=(key,title,ph)=>`<h2>${title}</h2><div class="card"><div class="olist">${c[key].map((x,i)=>`<div class="orow"><span class="nm">${esc(x)}</span>${canAdmin?`<span class="ctl">${arrows('mvchip',key,i,c[key].length)}<button class="mv del" type="button" aria-label="Видалити ${esc(x)}" data-act="rmchip" data-k="${key}" data-i="${i}">×</button></span>`:''}</div>`).join('')}</div>${canAdmin?`<div class="addrow"><input id="add-${key}" placeholder="${ph}"><button class="btn" type="button" data-act="addchip" data-k="${key}">Додати</button></div>`:''}</div>`;
+  const chips=(key,title,ph)=>`<h2>${title}</h2><div class="card"><div class="olist">${c[key].map((x,i)=>`<div class="orow"><span class="nm">${esc(x)}</span>${canAdmin?`<span class="ctl">${key!=='currencies'&&x!==INT_CAT&&x!==SAL_CAT?`<button class="mv" type="button" aria-label="Перейменувати ${esc(x)}" data-act="renchip" data-k="${key}" data-i="${i}">✎</button>`:''}${arrows('mvchip',key,i,c[key].length)}<button class="mv del" type="button" aria-label="Видалити ${esc(x)}" data-act="rmchip" data-k="${key}" data-i="${i}">×</button></span>`:''}</div>`).join('')}</div>${canAdmin?`<div class="addrow"><input id="add-${key}" placeholder="${ph}"><button class="btn" type="button" data-act="addchip" data-k="${key}">Додати</button></div>`:''}</div>`;
   h+=chips('categories','Види витрат','Напр. Електрика');
   h+=chips('incomeCategories','Види доходу','Напр. Повернення за товар');
   h+=chips('currencies','Валюти','Код, напр. PLN');
+  if(isOwner)h+=`<h2>Нарахування</h2><div class="card"><div class="hint" style="margin-bottom:8px">Ці вікна й так з'являються 25-го. Тут — щоб відкрити раніше.</div><div class="row-actions" style="flex-wrap:wrap"><button class="btn" type="button" data-act="intopen">Нарахувати відсотки інвестору</button><button class="btn" type="button" data-act="salopen">Нарахувати зарплату</button></div></div>`;
   h+=accSettings();
   return peopleSection()+h;
 }
@@ -1431,7 +1480,7 @@ function boxesFor(keep){const all=activeBoxes(keep);if(!isCashier()||(form&&form
 function newForm(type){
   const last=ls('kasa.lastBox')||'';const boxes=activeBoxes();
   const def=isCashier()?myBox():boxes.find(b=>b.id===last)?last:(boxes[0]?boxes[0].id:'');
-  return {kind:type||'out',target:'',cat:'',payVia:'box',date:today(),from:def,to:def,client:'',newClient:'',cur:BASE,cur2:'USD',amount:'',amount2:'',rate:'',assetName:'',comment:''};
+  return {kind:type||'out',target:'',cat:'',payVia:'box',date:today(),from:def,to:def,client:'',newClient:'',newCat:'',cur:BASE,cur2:'USD',amount:'',amount2:'',rate:'',assetName:'',comment:''};
 }
 const FORM_KINDS=[['out','−','out','видаток'],['in','+','in','прихід'],['transfer','⇄','move','переказ'],['exchange','$⇄₴','fx','обмін']];
 /* What the form means in ledger terms */
@@ -1440,8 +1489,9 @@ function resolved(){
   if(s.kind==='transfer'||s.kind==='exchange')return {type:s.kind};
   const t=s.target||'';
   if(t.startsWith('cli:'))return {type:s.kind==='out'?'clientOut':'clientIn'};
-  if(t==='exp')return s.cat==='__oz'?{type:'expense',isAsset:true}:{type:'expense',category:s.cat||null};
-  if(t==='inc')return {type:'income',category:s.cat||null};
+  const cat=s.cat==='__newcat'?(s.newCat||'').trim():s.cat;
+  if(t==='exp')return s.cat==='__oz'?{type:'expense',isAsset:true}:{type:'expense',category:cat||null};
+  if(t==='inc')return {type:'income',category:cat||null};
   return {type:null};
 }
 function fld(label,inner){return `<label class="fld"><span>${label}</span>${inner}</label>`;}
@@ -1464,7 +1514,8 @@ function formHtml(){
     if(s.target==='exp'||s.target==='inc'){
       const cats=(out?c.categories:c.incomeCategories).slice();
       if(s.cat&&s.cat!=='__oz'&&!cats.includes(s.cat))cats.push(s.cat);
-      h+=fld(out?'Вид витрати':'Вид доходу',`<select id="f-cat" data-f="cat" data-redraw="1">${opt('','— оберіть —',s.cat)}${cats.map(x=>opt(x,x,s.cat)).join('')}${out?opt('__oz','Основний засіб (інструмент, обладнання)',s.cat):''}</select>`);
+      h+=fld(out?'Вид витрати':'Вид доходу',`<select id="f-cat" data-f="cat" data-redraw="1">${opt('','— оберіть —',s.cat)}${cats.map(x=>opt(x,x,s.cat)).join('')}${out?opt('__oz','Основний засіб (інструмент, обладнання)',s.cat):''}${isOwner?opt('__newcat',out?'+ Новий вид витрати':'+ Новий вид доходу',s.cat):''}</select>`);
+      if(s.cat==='__newcat')h+=fld(out?'Назва нового виду витрати':'Назва нового виду доходу',`<input id="f-newCat" data-f="newCat" value="${esc(s.newCat||'')}" placeholder="${out?'Напр. Інструмент і інвентар':'Напр. Повернення за товар'}">`);
       if(r.isAsset)h+=fld('Назва основного засобу',`<input id="f-assetName" data-f="assetName" value="${esc(s.assetName)}" placeholder="Напр. Болгарка Makita">`);
     }
     h+=out?boxSel('from','З каси'):boxSel('to','В касу');
@@ -1512,6 +1563,7 @@ function validate(){
   const needTo=!viaClient&&['income','transfer','exchange','clientIn'].includes(t);
   if(needClient&&!s.client)return 'Оберіть клієнта.';
   if(needClient&&s.client==='__new'&&!s.newClient.trim())return "Вкажіть ім'я нового клієнта.";
+  if(s.cat==='__newcat'&&!(s.newCat||'').trim())return 'Вкажіть назву нового виду.';
   if(needFrom&&!s.from)return 'Оберіть касу, з якої йдуть гроші.';
   if(needTo&&!s.to)return 'Оберіть касу, куди йдуть гроші.';
   if(t==='transfer'&&s.from===s.to)return 'Каси мають бути різні.';
@@ -1531,6 +1583,7 @@ function buildOp(prev,clientId){
   if(r.isAsset){op.isAsset=true;op.assetName=s.assetName.trim();op.category='Основні засоби';}
   else if(t==='expense'||t==='income')op.category=r.category;
   if(prev&&prev.interestFor&&t==='expense'){op.interestFor=prev.interestFor;op.rate=prev.rate;}
+  if(prev&&prev.salaryFor&&t==='expense')op.salaryFor=prev.salaryFor;
   return op;
 }
 async function ensureClient(name){
@@ -1553,6 +1606,7 @@ async function saveForm(){
     let clientId=form.client;
     const rt=resolved();const needClient=!!rt.viaClient||rt.type==='clientIn'||rt.type==='clientOut';
     if(needClient&&clientId==='__new')clientId=await ensureClient(form.newClient);
+    if(form.cat==='__newcat'&&isOwner){const nm=form.newCat.trim(),k=rt.type==='income'?'incomeCategories':'categories';const c=cloneCfg();if(!c[k].includes(nm)){c[k]=[...c[k],nm];saveCfg(c,true);}}
     const id=form.id||uid();const op=buildOp(prev,needClient?clientId:null);
     if(prev&&prev.day!==op.date){await db.doc('days/'+prev.day).update({ops:{[id]:{deleted:true,deletedBy:me.id,deletedTs:Date.now()}}});}
     await putOp(op.date,id,op);
@@ -1633,7 +1687,22 @@ document.addEventListener('click',async e=>{
     case 'goaudit':location.hash='#zminy';break;
     case 'accgo':{const [acc,an,m,only]=v.split('|');ui.acc={month:m||'',org:'',acc:acc||'',an:an||'',only:only||'',fxDetail:false};if(ui.tab==='rakhunky')render(true);else location.hash='#rakhunky';break;}
     case 'accopen':ui.acc.acc=v;ui.acc.an='';if(!v)ui.acc.only='';render();window.scrollTo(0,0);break;
+    case 'renchip':{if(!canAdmin)break;const k=el.dataset.k,i=+el.dataset.i;const c=cloneCfg();const old=c[k][i];const nw=(prompt('Нова назва для «'+old+'»:',old)||'').trim();
+      if(!nw||nw===old)break;if(c[k].includes(nw)){toast('Такий вид уже є');break;}
+      c[k][i]=nw;c.catAlias=Object.assign({},c.catAlias);for(const a in c.catAlias)if(c.catAlias[a]===old)c.catAlias[a]=nw;c.catAlias[old]=nw;delete c.catAlias[nw];
+      if(c.acct){for(const g of ['exp','inc'])if(c.acct[g]&&c.acct[g][old]!=null){c.acct[g]=Object.assign({},c.acct[g]);c.acct[g][nw]=c.acct[g][old];delete c.acct[g][old];}}
+      saveCfg(c);toast('Перейменовано — старі записи теж');break;}
     case 'intok':interestConfirm();break;
+    case 'salok':salaryConfirm();break;
+    case 'sallater':ls('bs.salSnooze',todayStr());salState=null;closeSheet();toast('Нагадаю завтра');break;
+    case 'salskip':{const x=salState;if(x){const c=cloneCfg();c.acct=c.acct||{};c.acct.salarySkip=Object.assign({},c.acct.salarySkip,{[x.month]:true});saveCfg(c,true);salDone.add(x.month);}salState=null;salShown='';closeSheet();toast('Цього місяця не нараховуємо');break;}
+    case 'salopen':{const m=thisMonth();if(!employees().length){toast('Немає працівників: поставте клієнту тип «Працівник» в Облік: рахунки');break;}
+      const done=salaryAccrued(curM.ops,m);const t=Object.values(done).reduce((a,b)=>a+b,0);
+      if(t>0){toast(`За ${monthLabel(m).toLowerCase()} уже нараховано ${fmtU(t)}. Змінити — у журналі`);break;}openSalary(m,curM);break;}
+    case 'intopen':{const m=thisMonth();const p=interestPending(curM.ops,m+'-'+String(INT_DAY).padStart(2,'0')).filter(x=>x.month<=m)[0];
+      if(p){openInterest(p,curM);break;}
+      let t=0,cur='USD';for(const o of curM.ops)if(o.interestFor&&o.interestFor.month===m){t+=+o.amount||0;cur=o.cur;}
+      toast(t>0?`За ${monthLabel(m).toLowerCase()} уже нараховано ${fmt(r2(t),cur)}. Змінити — у журналі`:'Немає інвесторів із відсотками або боргу');break;}
     case 'intlater':ls('bs.intSnooze',todayStr());intState=null;closeSheet();toast('Нагадаю завтра');break;
     case 'intskip':{const x=intState;if(x){const c=cloneCfg();c.acct=c.acct||{};c.acct.interestSkip=Object.assign({},c.acct.interestSkip,{[x.inv+'|'+x.month]:true});saveCfg(c,true);intDone.add(x.inv+'|'+x.month);}intState=null;intShown='';closeSheet();toast('Цього місяця не нараховуємо');break;}
     case 'cliall':ui.cliAll=!ui.cliAll;render();break;
@@ -1673,6 +1742,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.rf){ui.rep[t.dataset.rf]=t.value;render(true);return;}
   if(t.dataset.af){ui.acc[t.dataset.af]=t.value;render(true);return;}
   if(t.dataset.int){intRecalc();return;}
+  if(t.dataset.sal!=null){salRecalc();return;}
   if(canAdmin&&(t.dataset.ipct||t.dataset.ifrom)){const id=t.dataset.ipct||t.dataset.ifrom;const c=cloneCfg();c.acct=c.acct||{};const cur=Object.assign({},interestCfg(id),(c.acct.interest||{})[id]);
     if(t.dataset.ipct){const v=num(t.value);if(!(v>=0))return;cur.pct=v;}else{if(!t.value)return;cur.from=t.value;}
     c.acct.interest=Object.assign({},c.acct.interest,{[id]:cur});saveCfg(c);return;}
