@@ -28,7 +28,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if git diff --quiet -- index.html sw.js; then
-            echo "ℹ️ Робоча версія вже така сама, як тестова — переносити нічого."
+            # Переносити нічого, але сайт міг не опублікуватись минулого разу (збій GitHub) — просимо опублікувати ще раз.
+            echo "ℹ️ Робоча версія вже така сама, як тестова — переносити нічого. Прошу GitHub опублікувати сайт ще раз."
+            gh api -X POST "repos/${{ github.repository }}/pages/builds" >/dev/null || echo "Не вдалося попросити публікацію"
             exit 0
           fi
           V=$(grep -o 'версія [0-9]*' index.html | head -1)
@@ -37,5 +39,5 @@ jobs:
           git add index.html sw.js
           git commit -m "Перенесено тестову версію в робочу ($V)"
           git push
-          gh api -X POST "repos/${{ github.repository }}/pages/builds" >/dev/null || echo "Сайт оновиться сам"
+          # Публікацію сайту GitHub запускає сам після push. Друга, паралельна публікація заважала першій (збій 11.12.2026), тому окремо не просимо.
           echo "✅ Готово: робоча версія — $V. Через 1–2 хвилини відкрийте застосунок двічі."
