@@ -99,6 +99,7 @@ tr.click{cursor:pointer}.stat.click,.hero.click{cursor:pointer}.stat.click:activ
 td .an{display:block;font-size:12px;color:var(--muted);font-weight:400}
 td.code{font-weight:800}
 .cl .n.offn,.offv{color:#d4a20c}
+.cli-row{padding:8px 0;border-bottom:1px solid var(--line)}.cli-row>input{width:100%;font-size:16px}.cli-row .cli-ctl{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}.cli-row .cli-ctl select{flex:1;min-width:130px}.cli-row.archived>input{opacity:.5}.cli-new{border-bottom:0}
 .cl .pos-l{font-weight:500;color:var(--muted);font-size:14px}
 .orow .nm-in{flex:1;min-width:0;font-size:16px;border:0;background:transparent;color:inherit;padding:6px 0;font-weight:600}.orow .nm-in:focus{outline:none;border-bottom:2px solid var(--text)}.stat.offs{border-color:#d4a20c}
 .upd-bar{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;background:var(--text);color:var(--bg);border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.3)}.upd-bar button{background:var(--bg);color:var(--text);border:0;border-radius:10px;padding:8px 14px;font-weight:800;font-size:15px}
@@ -310,7 +311,7 @@ tr.badrow td{background:var(--out-soft);color:var(--out);font-weight:700}
   <a href="#zvit" data-tab="zvit"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Звіт<span class="badge" id="badge" hidden></span></a>
 </div></nav>
 <div id="sheet-root"></div>
-<div class="ver" id="ver">версія 30</div>
+<div class="ver" id="ver">версія 31</div>
 
 <script type="module">
 let initializeApp,getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,fdoc,fcol,setDoc,getDoc,fsnap,writeBatch,firebaseConfig;
@@ -509,6 +510,8 @@ const SAL_CAT='ЗП штат',SAL_FROM='2026-12';
 /* Посади працівників: список у налаштуваннях (config.positions), посада працівника — acct.pos{clientId: посада}. Ставки — у працівника, не в посаді. */
 const DEFAULT_POS=['Директор','Майстер цеху','Майстер-приймальник','Завідувач складу','Кур\'єр','Офіс-менеджер','Прибиральниця','Електрик','Пневматик','Моторист','Слюсар'];
 function positions(){return Array.isArray(C().positions)?C().positions:DEFAULT_POS;}
+const KIND_ORDER=['other','supplier','buyer','employee','investor','interest','bank'];
+const KIND_LABEL={other:'Інший',supplier:'Постачальник',buyer:'Покупець',employee:'Працівник',investor:'Інвестор',interest:'Відсотки інвестору',bank:'Банк (поза готівкою)'};
 function empPos(id){return clientKind(id)==='employee'?((acctCfg().pos||{})[id]||''):'';}
 function employees(){return Object.keys(clients).filter(id=>!clients[id].archived&&clientKind(id)==='employee');}
 function salaryAccrued(ops,m){const r={};for(const o of ops)if(o.salaryFor&&o.salaryFor.month===m)r[o.client]=r2((r[o.client]||0)+(+o.amount||0));return r;}
@@ -1349,7 +1352,7 @@ function accSettings(){
   const accOpts=list=>list.map(k=>[k,k+' '+accName(k)]);
   let h=`<h2>Облік: рахунки</h2><div class="card"><div class="hint" style="margin-bottom:8px">Куди застосунок записує кожну операцію. Можна змінити будь-коли — усі звіти, і старі теж, перерахуються самі.</div>`;
   h+=`<b class="small acc-sub">Каси → організація</b><div>${c.boxes.filter(b=>!b.archived).map(b=>`<div class="acl"><span>${esc(b.name)}</span>${sel('borg',b.id,b.org||'cash',ORGS)}</div>`).join('')}</div>`;
-  h+=`<b class="small acc-sub">Клієнти → тип (для працівника — ще й посада)</b><div>${clientList().map(x=>`<div class="acl"><span>${esc(x.name)}</span><span style="display:flex;flex-direction:column;gap:4px">${sel('ckind',x.id,clientKind(x.id),Object.keys(CLIENT_KINDS).map(k=>[k,CLIENT_KINDS[k][0]+' ('+CLIENT_KINDS[k][1]+')']))}${clientKind(x.id)==='employee'?sel('cpos',x.id,empPos(x.id),[['','— посада —'],...positions().map(p=>[p,p])]):''}</span></div>`).join('')}</div>`;
+  h+=`<div class="small muted" style="margin:10px 0 4px">Хто такий кожен клієнт (постачальник, працівник з посадою, інвестор…) — вибирається в розділі «Клієнти» вище.</div>`;
   const invs=clientList().filter(x=>clientKind(x.id)==='investor');
   if(invs.length)h+=`<b class="small acc-sub">Відсотки інвесторам (% на місяць, з якої дати)</b><div>${invs.map(x=>{const c=interestCfg(x.id);return `<div class="acl"><span>${esc(x.name)}</span><span style="display:flex;gap:6px"><input inputmode="decimal" style="width:70px" value="${esc(String(c.pct))}" data-ipct="${esc(x.id)}" aria-label="Відсоток на місяць"><input type="date" value="${esc(c.from)}" data-ifrom="${esc(x.id)}" aria-label="З дати"></span></div>`;}).join('')}</div>`;
   h+=`<b class="small acc-sub">Види витрат → рахунок</b><div>${[...c.categories,OZ_CAT].map(k=>`<div class="acl"><span>${esc(k)}</span>${sel('eacc',k,expAcc(k),accOpts(EXP_ACCS))}</div>`).join('')}</div>`;
@@ -1403,9 +1406,11 @@ function settingsBody(M){
   /* clients */
   const cl=clientList(null).concat(Object.keys(clients).filter(id=>clients[id].archived).map(id=>Object.assign({id},clients[id])));
   h+=`<h2>Клієнти</h2><div class="card"><div class="list">`;
-  for(const x of cl){h+=`<div class="li${x.archived?' archived':''}"><input id="sc-${esc(x.id)}" value="${esc(x.name)}" data-sc="${esc(x.id)}" aria-label="Клієнт"${canWrite?'':' disabled'}><button class="btn" type="button" data-act="carch" data-v="${esc(x.id)}"${canWrite?'':' disabled'}>${x.archived?'Повернути':'В архів'}</button></div>`;}
+  const kindSel=(attr,id,val)=>`<select data-${attr}="${esc(id)}" aria-label="Хто це">${KIND_ORDER.map(k=>opt(k,KIND_LABEL[k],val)).join('')}</select>`;
+  const posSel=(attr,id,val)=>`<select data-${attr}="${esc(id)}" aria-label="Посада">${[['','— посада —'],...positions().map(p=>[p,p])].map(([v,l])=>opt(v,l,val)).join('')}</select>`;
+  for(const x of cl){const k=clientKind(x.id);h+=`<div class="cli-row${x.archived?' archived':''}"><input id="sc-${esc(x.id)}" value="${esc(x.name)}" data-sc="${esc(x.id)}" aria-label="Клієнт"${canWrite?'':' disabled'}><div class="cli-ctl">${canAdmin?kindSel('ckind',x.id,k)+(k==='employee'?posSel('cpos',x.id,empPos(x.id)):''):`<span class="small muted">${esc(KIND_LABEL[k])}${empPos(x.id)?' · '+esc(empPos(x.id)):''}</span>`}<button class="btn" type="button" data-act="carch" data-v="${esc(x.id)}"${canWrite?'':' disabled'}>${x.archived?'Повернути':'В архів'}</button></div></div>`;}
   if(!cl.length)h+=`<div class="muted small">Клієнтів ще немає.</div>`;
-  h+=`</div>${canWrite?`<div class="addrow"><input id="nc-name2" placeholder="Новий клієнт"><button class="btn" type="button" data-act="addclient2">Додати</button></div>`:''}</div>`;
+  h+=`</div>${canWrite?`<div class="cli-row cli-new"><input id="nc-name2" placeholder="Новий клієнт"><div class="cli-ctl">${canAdmin?`<select id="nc-kind" data-nckind="1" aria-label="Хто це">${KIND_ORDER.map(k=>opt(k,KIND_LABEL[k],'other')).join('')}</select><select id="nc-pos" aria-label="Посада" style="display:none">${[['','— посада —'],...positions().map(p=>[p,p])].map(([v,l])=>opt(v,l,'')).join('')}</select>`:''}<button class="btn" type="button" data-act="addclient2">Додати</button></div></div>`:''}<div class="hint" style="margin-top:6px">«В архів» — сховати клієнта зі списків, не видаляючи історію (напр. працівник звільнився). Повернути можна будь-коли.</div></div>`;
   const chips=(key,title,ph)=>{const L=key==='positions'?positions():c[key];return `<h2>${title}</h2><div class="card"><div class="olist">${L.map((x,i)=>`<div class="orow">${canAdmin&&key!=='currencies'&&x!==INT_CAT&&x!==SAL_CAT?`<input class="nm-in" value="${esc(x)}" data-cren="${key}" data-i="${i}" aria-label="Назва виду">`:`<span class="nm">${esc(x)}</span>`}${canAdmin?`<span class="ctl">${arrows('mvchip',key,i,L.length)}<button class="mv del" type="button" aria-label="Видалити ${esc(x)}" data-act="rmchip" data-k="${key}" data-i="${i}">×</button></span>`:''}</div>`).join('')}</div>${canAdmin?`<div class="addrow"><input id="add-${key}" placeholder="${ph}"><button class="btn" type="button" data-act="addchip" data-k="${key}">Додати</button></div>`:''}</div>`;};
   h+=chips('categories','Види витрат','Напр. Електрика');
   h+=chips('incomeCategories','Види доходу','Напр. Повернення за товар');
@@ -1497,7 +1502,7 @@ function boxesFor(keep){const all=activeBoxes(keep);if(!isCashier()||(form&&form
 function newForm(type){
   const last=ls('kasa.lastBox')||'';const boxes=activeBoxes();
   const def=isCashier()?myBox():boxes.find(b=>b.id===last)?last:(boxes[0]?boxes[0].id:'');
-  return {kind:type||'out',target:'',cat:'',payVia:'box',date:today(),from:def,to:def,client:'',newClient:'',newCat:'',cur:BASE,cur2:'USD',amount:'',amount2:'',rate:'',assetName:'',comment:''};
+  return {kind:type||'out',target:'',cat:'',payVia:'box',date:today(),from:def,to:def,client:'',newClient:'',newKind:'other',newPos:'',newCat:'',cur:BASE,cur2:'USD',amount:'',amount2:'',rate:'',assetName:'',comment:''};
 }
 const FORM_KINDS=[['out','−','out','видаток'],['in','+','in','прихід'],['transfer','⇄','move','переказ'],['exchange','$⇄₴','fx','обмін']];
 /* What the form means in ledger terms */
@@ -1526,7 +1531,8 @@ function formHtml(){
     h+=fld(out?'Кому':'Від кого',`<select id="f-target" data-f="target" data-redraw="1">${opt('','— оберіть —',s.target)}${out?opt('exp','ВИТРАТИ',s.target):opt('inc','ДОХІД',s.target)}${isCashier()?'':`<optgroup label="Клієнти">${clientList(curCli).map(x=>opt('cli:'+x.id,x.name,s.target)).join('')}${opt('cli:__new','+ Новий клієнт',s.target)}</optgroup>`}</select>`);
     if(curCli){
       h+=`<span class="hint" id="h-client" style="display:block;margin:-6px 0 10px"></span>`;
-      if(s.client==='__new')h+=fld("Ім'я нового клієнта",`<input id="f-newClient" data-f="newClient" value="${esc(s.newClient)}" placeholder="Напр. Петро">`);
+      if(s.client==='__new'){h+=fld("Ім'я нового клієнта",`<input id="f-newClient" data-f="newClient" value="${esc(s.newClient)}" placeholder="Напр. Петро">`);
+        if(isOwner){h+=`<div class="two">${fld('Хто це',`<select id="f-newKind" data-f="newKind" data-redraw="1">${KIND_ORDER.map(k=>opt(k,KIND_LABEL[k],s.newKind||'other')).join('')}</select>`)}${(s.newKind==='employee')?fld('Посада',`<select id="f-newPos" data-f="newPos">${[['','— посада —'],...positions().map(p=>[p,p])].map(([v,l])=>opt(v,l,s.newPos||'')).join('')}</select>`):'<div></div>'}</div>`;}}
     }
     if(s.target==='exp'||s.target==='inc'){
       const cats=(out?c.categories:c.incomeCategories).slice();
@@ -1622,7 +1628,7 @@ async function saveForm(){
     const prev=form.id?findOp(form.origDay+'|'+form.id):null;
     let clientId=form.client;
     const rt=resolved();const needClient=!!rt.viaClient||rt.type==='clientIn'||rt.type==='clientOut';
-    if(needClient&&clientId==='__new')clientId=await ensureClient(form.newClient);
+    if(needClient&&clientId==='__new'){clientId=await ensureClient(form.newClient);setClientKind(clientId,form.newKind,form.newPos);}
     if(form.cat==='__newcat'&&isOwner){const nm=form.newCat.trim(),k=rt.type==='income'?'incomeCategories':'categories';const c=cloneCfg();if(!c[k].includes(nm)){c[k]=[...c[k],nm];saveCfg(c,true);}}
     const id=form.id||uid();const op=buildOp(prev,needClient?clientId:null);
     if(prev&&prev.day!==op.date){await db.doc('days/'+prev.day).update({ops:{[id]:{deleted:true,deletedBy:me.id,deletedTs:Date.now()}}});}
@@ -1653,7 +1659,9 @@ function saveCfg(next,now){
 function cloneCfg(){const c=JSON.parse(JSON.stringify(C()));if(!Array.isArray(c.positions))c.positions=DEFAULT_POS.slice();return c;}
 const clientTimers={};
 function renameClient(id,name){clearTimeout(clientTimers[id]);clientTimers[id]=setTimeout(async()=>{if(!name.trim())return;try{await db.doc('clients/'+id).update({name:name.trim()});}catch(e){toast('Не вдалося перейменувати');}},700);}
-async function addClient(inputId){const inp=document.getElementById(inputId);const n=inp.value.trim();if(!n)return;try{await ensureClient(n);inp.value='';toast('Клієнта додано');}catch(e){toast('Не вдалося додати клієнта');}}
+async function addClient(inputId,kindEl,posEl){const inp=document.getElementById(inputId);const n=inp.value.trim();if(!n)return;try{const id=await ensureClient(n);setClientKind(id,kindEl&&kindEl.value,posEl&&posEl.value);inp.value='';toast('Клієнта додано');render(true);}catch(e){toast('Не вдалося додати клієнта');}}
+/* Тип і посада нового клієнта (налаштування змінює лише власник) */
+function setClientKind(id,kind,pos){if(!canAdmin||!id||!kind)return;if(kind==='other'&&clientKind(id)==='other')return;const c=cloneCfg();c.acct=c.acct||{};c.acct.clients=Object.assign({},c.acct.clients,{[id]:kind});if(kind==='employee'&&pos)c.acct.pos=Object.assign({},c.acct.pos,{[id]:pos});saveCfg(c,true);}
 
 /* ---------- CSV ---------- */
 async function exportCsv(){
@@ -1730,7 +1738,7 @@ document.addEventListener('click',async e=>{
       if(!b.archived){const bb=boxBalances(allOps())[b.id]||{};if(Object.keys(bb).some(k=>bb[k]!==0)){toast('У касі ще є гроші — спершу перекажіть їх');return;}}
       b.archived=!b.archived;saveCfg(c,true);render(true);break;}
     case 'addclient':addClient('nc-name');break;
-    case 'addclient2':addClient('nc-name2');break;
+    case 'addclient2':addClient('nc-name2',document.getElementById('nc-kind'),document.getElementById('nc-pos'));break;
     case 'carch':{const cl=clients[v];if(!cl)return;
       if(!cl.archived){const cb=clientBalances(allOps())[v]||{};if(Object.keys(cb).some(k=>Math.abs(cb[k])>=0.005)){toast('Спершу розрахуйтесь з клієнтом');return;}}
       try{await db.doc('clients/'+v).update({archived:!cl.archived});}catch(err){toast('Не вдалося змінити');}break;}
@@ -1758,6 +1766,7 @@ document.addEventListener('input',e=>{
   if(canAdmin&&(t.dataset.ipct||t.dataset.ifrom)){const id=t.dataset.ipct||t.dataset.ifrom;const c=cloneCfg();c.acct=c.acct||{};const cur=Object.assign({},interestCfg(id),(c.acct.interest||{})[id]);
     if(t.dataset.ipct){const v=num(t.value);if(!(v>=0))return;cur.pct=v;}else{if(!t.value)return;cur.from=t.value;}
     c.acct.interest=Object.assign({},c.acct.interest,{[id]:cur});saveCfg(c);return;}
+  if(t.dataset.nckind){const ps=document.getElementById('nc-pos');if(ps)ps.style.display=t.value==='employee'?'':'none';return;}
   if(canAdmin&&t.dataset.cpos){const c=cloneCfg();c.acct=c.acct||{};c.acct.pos=Object.assign({},c.acct.pos,{[t.dataset.cpos]:t.value});saveCfg(c,true);toast('Збережено');return;}
   if(canAdmin&&(t.dataset.borg||t.dataset.ckind||t.dataset.eacc||t.dataset.iacc)){const c=cloneCfg();c.acct=c.acct||{};
     if(t.dataset.borg){const b=c.boxes.find(x=>x.id===t.dataset.borg);if(b)b.org=t.value;}
