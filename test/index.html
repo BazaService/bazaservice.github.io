@@ -319,7 +319,7 @@ tr.badrow td{background:var(--out-soft);color:var(--out);font-weight:700}
   <a href="#zvit" data-tab="zvit"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Звіт<span class="badge" id="badge" hidden></span></a>
 </div></nav>
 <div id="sheet-root"></div>
-<div class="ver" id="ver">версія 33</div>
+<div class="ver" id="ver">версія 34</div>
 
 <script type="module">
 let initializeApp,getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,fdoc,fcol,setDoc,getDoc,fsnap,writeBatch,firebaseConfig;
@@ -1569,8 +1569,9 @@ function openForm(st){form=st;openSheet(st.id?'Редагувати операц
 function redrawForm(){const fb=document.getElementById('form-body');if(fb){fb.innerHTML=formHtml();updateHints();enhancePickers();}}
 /* ---------- Вибір зі списку однією рукою ----------
    Замість системного списку iPhone (він вискакує вгорі екрана) — панель знизу з пошуком і «Останніми»,
-   а під полем — швидкі кнопки з останніми вибраними варіантами. Сам <select> лишається (значення і логіка ті самі). */
+   (у кас і посад — без «Останніх», порядок завжди той самий). Сам <select> лишається (значення і логіка ті самі). */
 const PICK_IDS=['f-target','f-cat','f-from','f-to','f-newPos'];
+const PICK_FIXED=['f-from','f-to','f-newPos']; /* каси й посади — завжди той самий порядок, без «Останніх» */
 const PICK_LABEL={'f-target':'Кому / від кого','f-cat':'Вид','f-from':'З каси','f-to':'В касу','f-newPos':'Посада'};
 function recents(id){try{return JSON.parse(localStorage.getItem('bs.rec.'+id)||'[]');}catch(e){return [];}}
 function pushRecent(id,v){if(!v||String(v).startsWith('__'))return;const r=recents(id).filter(x=>x!==v);r.unshift(v);try{localStorage.setItem('bs.rec.'+id,JSON.stringify(r.slice(0,6)));}catch(e){}}
@@ -1579,15 +1580,13 @@ function enhancePickers(){
   for(const id of PICK_IDS){const sel=document.getElementById(id);if(!sel||sel.dataset.pk)continue;sel.dataset.pk='1';
     const wrap=document.createElement('div');wrap.className='pk';sel.parentNode.insertBefore(wrap,sel);wrap.appendChild(sel);
     const hit=document.createElement('button');hit.type='button';hit.className='pk-hit';hit.setAttribute('aria-label',(PICK_LABEL[id]||'')+': вибрати');hit.dataset.act='pick';hit.dataset.v=id;wrap.appendChild(hit);
-    const opts=pkOpts(sel).filter(o=>o.v);const rec=recents(id).filter(v=>v!==sel.value&&opts.some(o=>o.v===v)).slice(0,4);
-    if(rec.length&&opts.length>3){const q=document.createElement('div');q.className='pk-quick';q.innerHTML=rec.map(v=>`<button type="button" class="pk-chip" data-act="pickv" data-k="${esc(id)}" data-v="${esc(v)}">${esc(opts.find(o=>o.v===v).l)}</button>`).join('');wrap.after(q);}
   }
 }
 function setSel(id,v){const sel=document.getElementById(id);if(!sel)return;sel.value=v;pushRecent(id,v);sel.dispatchEvent(new Event('input',{bubbles:true}));sel.dispatchEvent(new Event('change',{bubbles:true}));}
 function openPicker(id){
   const sel=document.getElementById(id);if(!sel)return;const all=pkOpts(sel);const cur=sel.value;
   const row=o=>`<button type="button" class="pk-row${o.v===cur?' on':''}" data-act="pickrow" data-k="${esc(id)}" data-v="${esc(o.v)}" data-s="${esc(o.l.toLowerCase())}">${o.v===cur?'✓ ':''}${esc(o.l)}</button>`;
-  const rec=recents(id).map(v=>all.find(o=>o.v===v)).filter(Boolean).slice(0,4);
+  const rec=PICK_FIXED.includes(id)?[]:recents(id).map(v=>all.find(o=>o.v===v)).filter(Boolean).slice(0,4);
   let list='';if(rec.length&&all.length>6)list+=`<div class="pk-g">Останні</div>${rec.map(row).join('')}<div class="pk-g">Усі</div>`;
   let g=null;for(const o of all){if(!o.v&&id!=='f-newPos')continue;if(o.g!==g){g=o.g;if(g)list+=`<div class="pk-g">${esc(g)}</div>`;}list+=row(o);}
   const root=document.createElement('div');root.id='pk-root';root.className='pk-ov';root.dataset.act='pkclose';
@@ -1796,6 +1795,9 @@ document.addEventListener('input',e=>{
   if(t.dataset.f&&form){
     const k=t.dataset.f;form[k]=t.type==='checkbox'?t.checked:t.value;
     if(k==='target'){form.cat='';if(form.target.startsWith('cli:'))form.client=form.target.slice(4);}
+    /* Обмін: віддаю валюту → отримую гривні, віддаю гривні → отримую валюту */
+    if((k==='cur'||k==='cur2')&&form.kind==='exchange'){const o=k==='cur'?'cur2':'cur';const fx=C().currencies.find(x=>x!==BASE)||'USD';
+      const want=form[k]===BASE?(form[o]!==BASE?form[o]:fx):BASE;if(form[o]!==want){form[o]=want;redrawForm();return;}}
     if(t.dataset.redraw){redrawForm();return;}
     if(form.kind==='exchange'&&(k==='amount'||k==='rate'||k==='cur'||k==='cur2')){const b=fxCalc();if(b!=null){form.amount2=String(b);const i=document.getElementById('f-amount2');if(i)i.value=String(b).replace('.',',');}}
     if(form.kind==='exchange'&&k==='amount2'){const r=fxRate();if(r!=null){form.rate=String(r);const i=document.getElementById('f-rate');if(i)i.value=String(r).replace('.',',');}}
