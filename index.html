@@ -311,7 +311,7 @@ tr.badrow td{background:var(--out-soft);color:var(--out);font-weight:700}
   <a href="#zvit" data-tab="zvit"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Звіт<span class="badge" id="badge" hidden></span></a>
 </div></nav>
 <div id="sheet-root"></div>
-<div class="ver" id="ver">версія 31</div>
+<div class="ver" id="ver">версія 32</div>
 
 <script type="module">
 let initializeApp,getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,fdoc,fcol,setDoc,getDoc,fsnap,writeBatch,firebaseConfig;
@@ -1197,7 +1197,9 @@ function accBody(M){
   h+=`<div class="crumbs">${crumbs.join(' › ')} › <b>${esc(anLabel(a.an))}</b></div>`;
   const list=M.posts.filter(p=>(!a.org||p.org===a.org)&&(!from||p.date>=from)&&(!to||p.date<=to)&&((p.dt.acc===a.acc&&p.dt.an===a.an)||(p.kt.acc===a.acc&&p.kt.an===a.an)));
   if(!list.length)return h+`<div class="empty-state">За цей період проводок немає.</div>`;
-  list.sort((x,y)=>x.date<y.date?1:x.date>y.date?-1:(y.ts||0)-(x.ts||0));
+  const srt=ui.acc.sort||'date';
+  list.sort((x,y)=>srt==='desc'?y.sum-x.sum:srt==='asc'?x.sum-y.sum:x.date<y.date?1:x.date>y.date?-1:(y.ts||0)-(x.ts||0));
+  h+=`<div class="row-actions" style="margin:0 0 8px">${[['date','За датою'],['desc','Від більшої'],['asc','Від меншої']].map(([k,l])=>`<button class="btn${srt===k?' on':''}" type="button" data-act="accsort" data-v="${k}">${l}</button>`).join('')}</div>`;
   let td=0,tk=0;
   const rows=list.map(p=>{const isDt=p.dt.acc===a.acc&&p.dt.an===a.an;const me_=isDt?p.dt:p.kt,other=isDt?p.kt:p.dt;
     const o=p.opId&&findOp(p.day+'|'+p.opId);const title=o?opTitle(o)[0]:'';const cur=me_.cur!==BASE&&me_.amt?` · ${fmt(me_.amt,me_.cur)} за курсом ${(Math.round(p.sum/me_.amt*100)/100).toLocaleString('uk-UA')}`:'';
@@ -1727,6 +1729,7 @@ document.addEventListener('click',async e=>{
     case 'intskip':{const x=intState;if(x){const c=cloneCfg();c.acct=c.acct||{};c.acct.interestSkip=Object.assign({},c.acct.interestSkip,{[x.inv+'|'+x.month]:true});saveCfg(c,true);intDone.add(x.inv+'|'+x.month);}intState=null;intShown='';closeSheet();toast('Цього місяця не нараховуємо');break;}
     case 'cliall':ui.cliAll=!ui.cliAll;render();break;
     case 'fxdet':ui.acc.fxDetail=v==='1';render();window.scrollTo(0,0);break;
+    case 'accsort':ui.acc.sort=v;render();break;
     case 'acconly':ui.acc.acc='';ui.acc.an='';ui.acc.only=v;render();window.scrollTo(0,0);break;
     case 'anopen':ui.acc.an=v;render();window.scrollTo(0,0);break;
     case 'ap':ui.acc.month=v==='month'?thisMonth():'';render(true);break;
