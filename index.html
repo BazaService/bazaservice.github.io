@@ -99,6 +99,14 @@ tr.click{cursor:pointer}.stat.click,.hero.click{cursor:pointer}.stat.click:activ
 td .an{display:block;font-size:12px;color:var(--muted);font-weight:400}
 td.code{font-weight:800}
 .cl .n.offn,.offv{color:#d4a20c}
+.pk{position:relative}.pk-hit{position:absolute;inset:0;background:transparent;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pk-quick{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}.pk-chip{border:1px solid var(--line);background:var(--surface-2,transparent);color:inherit;border-radius:999px;padding:9px 13px;font-size:15px;font-weight:600}
+.pk-ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:90;display:flex;align-items:flex-end;justify-content:center}
+.pk-panel{background:var(--bg);width:100%;max-width:560px;max-height:78vh;display:flex;flex-direction:column;border-radius:20px 20px 0 0;padding:12px 12px calc(14px + env(safe-area-inset-bottom,0px));box-shadow:var(--shadow)}
+.pk-head{display:flex;justify-content:space-between;align-items:center;padding:4px 6px 8px}.pk-x{border:0;background:none;color:inherit;font-size:28px;line-height:1;padding:4px 10px}
+#pk-q{font-size:16px;margin:0 4px 8px;padding:12px;border-radius:12px}.pk-list{overflow:auto;-webkit-overflow-scrolling:touch}
+.pk-row{display:block;width:100%;text-align:left;padding:15px 12px;font-size:17px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit}.pk-row.on{font-weight:800}
+.pk-g{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:12px 12px 4px;font-weight:700}
 .cli-row{padding:8px 0;border-bottom:1px solid var(--line)}.cli-row>input{width:100%;font-size:16px}.cli-row .cli-ctl{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}.cli-row .cli-ctl select{flex:1;min-width:130px}.cli-row.archived>input{opacity:.5}.cli-new{border-bottom:0}
 .cl .pos-l{font-weight:500;color:var(--muted);font-size:14px}
 .orow .nm-in{flex:1;min-width:0;font-size:16px;border:0;background:transparent;color:inherit;padding:6px 0;font-weight:600}.orow .nm-in:focus{outline:none;border-bottom:2px solid var(--text)}.stat.offs{border-color:#d4a20c}
@@ -311,7 +319,7 @@ tr.badrow td{background:var(--out-soft);color:var(--out);font-weight:700}
   <a href="#zvit" data-tab="zvit"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Звіт<span class="badge" id="badge" hidden></span></a>
 </div></nav>
 <div id="sheet-root"></div>
-<div class="ver" id="ver">версія 32</div>
+<div class="ver" id="ver">версія 33</div>
 
 <script type="module">
 let initializeApp,getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,fdoc,fcol,setDoc,getDoc,fsnap,writeBatch,firebaseConfig;
@@ -1557,8 +1565,36 @@ function formHtml(){
   h+=`<div class="err" id="f-err"></div><button class="btn primary" type="button" data-act="fsave" id="f-save">Зберегти</button>`;
   return h;
 }
-function openForm(st){form=st;openSheet(st.id?'Редагувати операцію':'Нова операція',`<div id="form-body">${formHtml()}</div>`);updateHints();}
-function redrawForm(){const fb=document.getElementById('form-body');if(fb){fb.innerHTML=formHtml();updateHints();}}
+function openForm(st){form=st;openSheet(st.id?'Редагувати операцію':'Нова операція',`<div id="form-body">${formHtml()}</div>`);updateHints();enhancePickers();}
+function redrawForm(){const fb=document.getElementById('form-body');if(fb){fb.innerHTML=formHtml();updateHints();enhancePickers();}}
+/* ---------- Вибір зі списку однією рукою ----------
+   Замість системного списку iPhone (він вискакує вгорі екрана) — панель знизу з пошуком і «Останніми»,
+   а під полем — швидкі кнопки з останніми вибраними варіантами. Сам <select> лишається (значення і логіка ті самі). */
+const PICK_IDS=['f-target','f-cat','f-from','f-to','f-newPos'];
+const PICK_LABEL={'f-target':'Кому / від кого','f-cat':'Вид','f-from':'З каси','f-to':'В касу','f-newPos':'Посада'};
+function recents(id){try{return JSON.parse(localStorage.getItem('bs.rec.'+id)||'[]');}catch(e){return [];}}
+function pushRecent(id,v){if(!v||String(v).startsWith('__'))return;const r=recents(id).filter(x=>x!==v);r.unshift(v);try{localStorage.setItem('bs.rec.'+id,JSON.stringify(r.slice(0,6)));}catch(e){}}
+function pkOpts(sel){const out=[];for(const ch of sel.children){if(ch.tagName==='OPTGROUP'){for(const o of ch.children)if(!o.disabled)out.push({v:o.value,l:o.textContent,g:ch.label});}else if(ch.tagName==='OPTION'&&!ch.disabled)out.push({v:ch.value,l:ch.textContent,g:''});}return out;}
+function enhancePickers(){
+  for(const id of PICK_IDS){const sel=document.getElementById(id);if(!sel||sel.dataset.pk)continue;sel.dataset.pk='1';
+    const wrap=document.createElement('div');wrap.className='pk';sel.parentNode.insertBefore(wrap,sel);wrap.appendChild(sel);
+    const hit=document.createElement('button');hit.type='button';hit.className='pk-hit';hit.setAttribute('aria-label',(PICK_LABEL[id]||'')+': вибрати');hit.dataset.act='pick';hit.dataset.v=id;wrap.appendChild(hit);
+    const opts=pkOpts(sel).filter(o=>o.v);const rec=recents(id).filter(v=>v!==sel.value&&opts.some(o=>o.v===v)).slice(0,4);
+    if(rec.length&&opts.length>3){const q=document.createElement('div');q.className='pk-quick';q.innerHTML=rec.map(v=>`<button type="button" class="pk-chip" data-act="pickv" data-k="${esc(id)}" data-v="${esc(v)}">${esc(opts.find(o=>o.v===v).l)}</button>`).join('');wrap.after(q);}
+  }
+}
+function setSel(id,v){const sel=document.getElementById(id);if(!sel)return;sel.value=v;pushRecent(id,v);sel.dispatchEvent(new Event('input',{bubbles:true}));sel.dispatchEvent(new Event('change',{bubbles:true}));}
+function openPicker(id){
+  const sel=document.getElementById(id);if(!sel)return;const all=pkOpts(sel);const cur=sel.value;
+  const row=o=>`<button type="button" class="pk-row${o.v===cur?' on':''}" data-act="pickrow" data-k="${esc(id)}" data-v="${esc(o.v)}" data-s="${esc(o.l.toLowerCase())}">${o.v===cur?'✓ ':''}${esc(o.l)}</button>`;
+  const rec=recents(id).map(v=>all.find(o=>o.v===v)).filter(Boolean).slice(0,4);
+  let list='';if(rec.length&&all.length>6)list+=`<div class="pk-g">Останні</div>${rec.map(row).join('')}<div class="pk-g">Усі</div>`;
+  let g=null;for(const o of all){if(!o.v&&id!=='f-newPos')continue;if(o.g!==g){g=o.g;if(g)list+=`<div class="pk-g">${esc(g)}</div>`;}list+=row(o);}
+  const root=document.createElement('div');root.id='pk-root';root.className='pk-ov';root.dataset.act='pkclose';
+  root.innerHTML=`<div class="pk-panel" data-act="pknoop"><div class="pk-head"><b>${esc(PICK_LABEL[id]||'Виберіть')}</b><button type="button" class="pk-x" data-act="pkclose" aria-label="Закрити">×</button></div>${all.length>7?`<input id="pk-q" data-pkq="1" placeholder="Пошук…" autocomplete="off">`:''}<div class="pk-list">${list}</div></div>`;
+  document.body.appendChild(root);
+}
+function closePicker(){const r=document.getElementById('pk-root');if(r)r.remove();}
 function fxCalc(){const a=num(form.amount),r=num(form.rate);if(!(a>0&&r>0))return null;return form.cur===BASE&&form.cur2!==BASE?r2(a/r):r2(a*r);}
 function fxRate(){const a=num(form.amount),b=num(form.amount2);if(!(a>0&&b>0))return null;const r=form.cur===BASE&&form.cur2!==BASE?a/b:b/a;return Math.round(r*10000)/10000;}
 function updateHints(){
@@ -1729,6 +1765,11 @@ document.addEventListener('click',async e=>{
     case 'intskip':{const x=intState;if(x){const c=cloneCfg();c.acct=c.acct||{};c.acct.interestSkip=Object.assign({},c.acct.interestSkip,{[x.inv+'|'+x.month]:true});saveCfg(c,true);intDone.add(x.inv+'|'+x.month);}intState=null;intShown='';closeSheet();toast('Цього місяця не нараховуємо');break;}
     case 'cliall':ui.cliAll=!ui.cliAll;render();break;
     case 'fxdet':ui.acc.fxDetail=v==='1';render();window.scrollTo(0,0);break;
+    case 'pick':openPicker(v);break;
+    case 'pickv':setSel(el.dataset.k,v);break;
+    case 'pickrow':{const k=el.dataset.k;closePicker();setSel(k,v);break;}
+    case 'pkclose':closePicker();break;
+    case 'pknoop':break;
     case 'accsort':ui.acc.sort=v;render();break;
     case 'acconly':ui.acc.acc='';ui.acc.an='';ui.acc.only=v;render();window.scrollTo(0,0);break;
     case 'anopen':ui.acc.an=v;render();window.scrollTo(0,0);break;
@@ -1764,6 +1805,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.eod){ui.eodDate=t.value;render();return;}
   if(t.dataset.rf){ui.rep[t.dataset.rf]=t.value;render(true);return;}
   if(t.dataset.af){ui.acc[t.dataset.af]=t.value;render(true);return;}
+  if(t.dataset.pkq){const q=t.value.trim().toLowerCase();document.querySelectorAll('#pk-root .pk-row').forEach(b=>{b.style.display=!q||b.dataset.s.includes(q)?'':'none';});document.querySelectorAll('#pk-root .pk-g').forEach(g=>{g.style.display=q?'none':'';});return;}
   if(t.dataset.int){intRecalc();return;}
   if(t.dataset.sal!=null){salRecalc();return;}
   if(canAdmin&&(t.dataset.ipct||t.dataset.ifrom)){const id=t.dataset.ipct||t.dataset.ifrom;const c=cloneCfg();c.acct=c.acct||{};const cur=Object.assign({},interestCfg(id),(c.acct.interest||{})[id]);
