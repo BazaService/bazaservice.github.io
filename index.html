@@ -99,6 +99,12 @@ tr.click{cursor:pointer}.stat.click,.hero.click{cursor:pointer}.stat.click:activ
 td .an{display:block;font-size:12px;color:var(--muted);font-weight:400}
 td.code{font-weight:800}
 .cl .n.offn,.offv{color:#d4a20c}
+.mr-btns{display:flex}#mr-prev{position:fixed;inset:0;z-index:9999;background:#525659;display:flex;flex-direction:column}
+.mrp-bar{display:flex;gap:6px;padding:calc(env(safe-area-inset-top) + 8px) 8px 8px;background:#2b2b2b}.mrp-bar .btn{flex:1;margin:0;width:auto;padding:10px 4px;font-size:14px}
+.mrp-pages{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px 8px calc(env(safe-area-inset-bottom) + 10px)}.mrp-pages img{display:block;width:100%;margin:0 auto 10px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}.mrp-pages.z img{width:220%;max-width:none}
+.mr-btns{display:flex;gap:8px;margin-bottom:12px}.mr-btns .btn{flex:1;margin:0;width:auto}.mr-l>span:last-child{white-space:nowrap;text-align:right}.mr-h1{font-size:24px;margin:4px 0 2px}.mr-card{margin-bottom:10px}.mr-l{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.mr-l:last-child{border-bottom:0}.mr-l.b{font-weight:800;border-top:2px solid var(--text)}
+.mr-tot{font-weight:800;font-size:15px;margin-top:8px}.mr-day{margin-bottom:10px}.mr-d{font-weight:800;font-size:16px;margin-bottom:4px}.mr-s{font-weight:700;margin-top:8px;font-size:14px}.mr-g{margin:4px 0 0 10px;font-size:14px}.mr-i{margin-left:10px;font-size:14px;padding:2px 0}.mr-i2{margin-left:22px;font-size:13px;padding:2px 0}
+@media print{body{background:#fff!important;color:#000!important}nav.tabs,header,.top,#testbar,.fab,.no-print,.toast,#upd-bar{display:none!important}.card{box-shadow:none!important;border:0!important;break-inside:avoid;background:#fff!important}.mr-day{break-inside:avoid;border-bottom:1px solid #bbb!important;border-radius:0!important}.pos{color:#1a7f37!important}.neg{color:#c62828!important}}
 .pk{position:relative}.pk-hit{position:absolute;inset:0;background:transparent;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .pk-quick{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}.pk-chip{border:1px solid var(--line);background:var(--surface-2,transparent);color:inherit;border-radius:999px;padding:9px 13px;font-size:15px;font-weight:600}
 .pk-ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:90;display:flex;align-items:flex-end;justify-content:center}
@@ -319,7 +325,7 @@ tr.badrow td{background:var(--out-soft);color:var(--out);font-weight:700}
   <a href="#zvit" data-tab="zvit"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Звіт<span class="badge" id="badge" hidden></span></a>
 </div></nav>
 <div id="sheet-root"></div>
-<div class="ver" id="ver">версія 34</div>
+<div class="ver" id="ver">версія 37</div>
 
 <script type="module">
 let initializeApp,getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,fdoc,fcol,setDoc,getDoc,fsnap,writeBatch,firebaseConfig;
@@ -708,8 +714,45 @@ function controlSums(M){
     ['Оборот Дебет − оборот Кредит',dt-kt],
     ['Сума всіх сальдо',sum]
   ];
+  {const R=moneyReport(M);for(const c of new Set([...Object.keys(M.cash),...Object.keys(R.end.cash)]))L.push([`Звіт «Куди пішли гроші»: каси в ${c} − каси на екрані`,(R.end.cash[c]||0)-(M.cash[c]||0)]);}
   for(const c in M.cash)if(c!==BASE){const a=O[cashAcc(c)];L.push([`Каси в ${c} на екрані − на рахунку 302`,M.cash[c]-(a&&a.cur[c]||0)]);}
   return L.map(([label,v])=>({label,v:r2(v)}));
+}
+/* ---------- Звіт «Куди пішли гроші» (для інвестора) ----------
+   Рух готівки по днях: отримано від інвестора, доходи, обміни, витрати (лише з каси), позики й аванси людям,
+   інвестору (повернення, виплачені відсотки), передано на рахунок ТОВ. Нараховане без каси (відсотки, ЗП) — не рух грошей.
+   На кінець дня: у касах + нам винні − ми винні (без інвестора, «%%%» і банку). Погоджено з власником 23.12.2026. */
+const MR_GORDER=['Ремонт','ЗП різноробочі','ЗП штат','Зарплата','Харчування','Кухня'];
+function mrGroupSort(a,b,sum){const ia=MR_GORDER.indexOf(a),ib=MR_GORDER.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib)||(sum?sum(b)-sum(a):0);}
+function moneyReport(M){
+  const cash={},cli={},days=[];const add=(o,k,v)=>{o[k]=r2((o[k]||0)+v);};let cur=null;
+  const T={rec:{},exOut:{},exIn:{},inc:{},spent:{},loan:{},inv:{},bank:{}};
+  const nm=id=>lbCli(id);
+  for(const o of M.ops){
+    if(!cur||cur.date!==o.date){cur={date:o.date,received:[],income:[],exchange:[],expenses:[],loans:[],investor:[],bank:[]};days.push(cur);}
+    const a=+o.amount||0,c=o.cur||BASE;
+    if(o.type==='clientIn'||o.type==='clientOut'){const sg=o.type==='clientIn'?1:-1;const k=clientKind(o.client);
+      add(cash,c,sg*a);cli[o.client]=cli[o.client]||{};add(cli[o.client],c,-sg*a);
+      const row={sign:sg,amount:a,cur:c,who:nm(o.client),comment:o.comment||'',day:o.day,id:o.id};
+      if(k==='investor'&&sg>0){cur.received.push(row);add(T.rec,c,a);}
+      else if(k==='investor'||k==='interest'){cur.investor.push(row);add(T.inv,c,sg*a);}
+      else if(k==='bank'){cur.bank.push(row);add(T.bank,c,sg*a);}
+      else{cur.loans.push(row);add(T.loan,c,sg*a);}}
+    else if(o.type==='exchange'){const a2=+o.amount2||0;add(cash,c,-a);add(cash,o.cur2,a2);add(T.exOut,c,a);add(T.exIn,o.cur2,a2);
+      cur.exchange.push({out:a,outCur:c,inA:a2,inCur:o.cur2,rate:c===BASE?(a2?a/a2:0):(a?a2/a:0),day:o.day,id:o.id});}
+    else if(o.type==='income'){if(o.payVia==='client'){cli[o.client]=cli[o.client]||{};add(cli[o.client],c,a);}else{add(cash,c,a);cur.income.push({amount:a,cur:c,group:o.category||'Дохід',comment:o.comment||'',day:o.day,id:o.id});add(T.inc,c,a);}}
+    else if(o.type==='expense'){
+      if(o.payVia==='client'){cli[o.client]=cli[o.client]||{};add(cli[o.client],c,-a);}
+      else{add(cash,c,-a);const g=o.isAsset?OZ_CAT:(o.category||'Інше');cur.expenses.push({group:g,amount:a,cur:c,comment:o.isAsset?[o.assetName,o.comment].filter(Boolean).join(' — '):(o.comment||''),day:o.day,id:o.id});T.spent[g]=T.spent[g]||{};add(T.spent[g],c,a);}}
+    const owed={},owe={},owedW=[],oweW=[];
+    for(const id in cli){const k=clientKind(id);if(k==='bank'||k==='investor'||k==='interest')continue;for(const cc in cli[id]){const v=cli[id][cc];if(v>0.005){add(owed,cc,v);owedW.push([nm(id),cc,v]);}else if(v<-0.005){add(owe,cc,-v);oweW.push([nm(id),cc,-v]);}}}
+    cur.cash=Object.assign({},cash);cur.owed=owed;cur.owe=owe;cur.owedW=owedW;cur.oweW=oweW;
+    cur.total={};for(const cc of new Set([...Object.keys(cash),...Object.keys(owed),...Object.keys(owe)]))cur.total[cc]=r2((cash[cc]||0)+(owed[cc]||0)-(owe[cc]||0));
+  }
+  const invDebt={},bankTot={};
+  for(const id in cli){const k=clientKind(id);for(const c in cli[id]){const v=cli[id][c];if(k==='investor'||k==='interest')add(invDebt,c,-v);else if(k==='bank')add(bankTot,c,v);}}
+  const end=days.length?days[days.length-1]:{cash:{},owed:{},owe:{},owedW:[],oweW:[],total:{}};
+  return {days,T,end,invDebt,bankTot,from:days.length?days[0].date:'',to:days.length?end.date:''};
 }
 /* Оборотно-сальдова відомість. from/to — межі періоду (рядки YYYY-MM-DD, '' — без межі).
    by: 'acc' — по рахунках, або назва рахунку — по аналітиці цього рахунку.
@@ -767,7 +810,7 @@ function sgn(v){return v>0.004?'pos':v<-0.004?'neg':'';}
 
 /* ---------- rendering ---------- */
 const IS_TEST=/^\/test(\/|$)/.test(location.pathname);
-const TABS=['panel','kasy','kliienty','zhurnal','zvit','zminy','rakhunky','nalashtuvannia','moia'].concat(IS_TEST?['perevirka']:[]);
+const TABS=['panel','kasy','kliienty','zhurnal','zvit','zminy','rakhunky','zvitgroshi','nalashtuvannia','moia'].concat(IS_TEST?['perevirka']:[]);
 let ETA=null,etaLoading=false,resetAsk=false,resetBusy=false;
 function loadEta(){if(ETA||etaLoading||!IS_TEST)return;etaLoading=true;import('./etalon.js').then(m=>{ETA=m;render();}).catch(()=>{etaLoading=false;});}
 function myRole(){if(isOwner)return 'owner';const r=me.id&&roles[me.id];return r&&r.role||'none';}
@@ -777,7 +820,7 @@ function canEditOp(o){const r=myRole();return r==='owner'||((r==='full'||r==='ca
 function allowedTabs(){const r=myRole();return r==='owner'?TABS.filter(t=>t!=='moia'):(r==='full'||r==='viewer')?TABS.filter(t=>t!=='moia'&&t!=='nalashtuvannia'):r==='cashier'?['moia']:[];}
 function setTabFromHash(){const h=(location.hash||'').slice(1);ui.tab=TABS.includes(h)?h:'panel';}
 function render(full){
-  document.querySelectorAll('nav.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===ui.tab||(a.dataset.tab==='zvit'&&(ui.tab==='zminy'||ui.tab==='rakhunky'))));
+  document.querySelectorAll('nav.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===ui.tab||(a.dataset.tab==='zvit'&&(ui.tab==='zminy'||ui.tab==='rakhunky'||ui.tab==='zvitgroshi'))));
   const nb=newAuditCount();const bg=document.getElementById('badge');if(bg){bg.hidden=!nb;bg.textContent=nb>99?'99+':String(nb);}
   const role=myRole();const tabs=allowedTabs();renderTestBar();
   if(rolesLoaded&&tabs.length&&!tabs.includes(ui.tab))ui.tab=tabs[0];
@@ -805,7 +848,7 @@ function render(full){
     v.innerHTML=(ui.tab==='zhurnal'?journalHead():ui.tab==='zvit'?reportHead():ui.tab==='zminy'?auditHead():ui.tab==='rakhunky'?accHead():'')+'<div id="dyn"></div>';
   }
   const M=model();curM=M;
-  document.getElementById('dyn').innerHTML=ui.tab==='kasy'?kasyBody(M):ui.tab==='panel'?panelBody(M):ui.tab==='kliienty'?clientsBody(M):ui.tab==='zhurnal'?journalBody(M):ui.tab==='zvit'?reportBody(M):ui.tab==='zminy'?auditBody():ui.tab==='rakhunky'?accBody(M):ui.tab==='perevirka'?perevirkaBody(M):ui.tab==='moia'?cashierBody(M):settingsBody(M);
+  document.getElementById('dyn').innerHTML=ui.tab==='kasy'?kasyBody(M):ui.tab==='panel'?panelBody(M):ui.tab==='kliienty'?clientsBody(M):ui.tab==='zhurnal'?journalBody(M):ui.tab==='zvit'?reportBody(M):ui.tab==='zminy'?auditBody():ui.tab==='rakhunky'?accBody(M):ui.tab==='zvitgroshi'?mrBody(M):ui.tab==='perevirka'?perevirkaBody(M):ui.tab==='moia'?cashierBody(M):settingsBody(M);
   /* вікна відсотків/зарплати — лише коли дані «встоялись» (1,5 с без змін), щоб не рахувати по неповних даних */
   clearTimeout(promptTimer);promptTimer=setTimeout(()=>{if(curM)maybeInterestPrompt(curM);},1500);
 }
@@ -1108,7 +1151,7 @@ function reportBody(M){
   }
   const res=tInc-tExp-tOz;
   const title=m?monthLabel(m):'Весь час';
-  let h=`<div class="card audit-card" style="margin-bottom:12px"><div><b>Рахунки</b><div class="small muted">Оборотно-сальдова відомість: кожна сума розкривається до операції</div></div><button class="btn" type="button" data-act="accgo" data-v="${esc('||'+(m||''))}">Відкрити</button></div>`+missingWarn(M);
+  let h=`<div class="card audit-card" style="margin-bottom:12px"><div><b>Куди пішли гроші</b><div class="small muted">Звіт для інвестора за весь час: по днях, з залишками. Excel, PDF, поділитися</div></div><button class="btn" type="button" data-act="gozg">Відкрити</button></div><div class="card audit-card" style="margin-bottom:12px"><div><b>Рахунки</b><div class="small muted">Оборотно-сальдова відомість: кожна сума розкривається до операції</div></div><button class="btn" type="button" data-act="accgo" data-v="${esc('||'+(m||''))}">Відкрити</button></div>`+missingWarn(M);
   if(!tInc&&!tExp&&!tOz)h+=`<div class="empty-state" style="margin-top:14px">За ${m?'цей місяць':'весь час'} доходів і витрат немає.</div>`;
   else{
     const sorted=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]);
@@ -1355,6 +1398,215 @@ async function salaryConfirm(){
     salDone.add(x.month);salState=null;salShown='';closeSheet();toast('Зарплату нараховано');
   }catch(err){toast('Не вдалося зберегти. Перевірте інтернет.');}
 }
+
+/* ---------- Екран «Куди пішли гроші» + Excel / PDF / Поділитися ---------- */
+const MR_SYM={UAH:'₴',USD:'$',EUR:'€'};
+function mrN(v){const x=r2(Math.abs(v));return x.toLocaleString('uk-UA',{minimumFractionDigits:Number.isInteger(x)?0:2,maximumFractionDigits:2});}
+function mrM(v,c,sign){return (sign?(v>0?'+':v<0?'−':''):(v<0?'−':''))+mrN(v)+' '+(MR_SYM[c]||c);}
+function mrBoth(d){const ks=Object.keys(d).filter(c=>Math.abs(d[c])>=0.005).sort((a,b)=>(a===BASE)-(b===BASE));return ks.length?ks.map(c=>mrM(d[c],c)).join(' + '):'0 ₴';}
+function mrCol(v,c){return `<span class="${v>0?'pos':v<0?'neg':''}">${esc(mrM(v,c,true))}</span>`;}
+function mrDate(d){return d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(0,4);}
+function mrSpentList(R){const sum=g=>R.T.spent[g][BASE]||0;return Object.keys(R.T.spent).sort((a,b)=>mrGroupSort(a,b,sum));}
+function mrHas(d){return d.received.length+d.income.length+d.exchange.length+d.expenses.length+d.loans.length+d.investor.length+d.bank.length>0;}
+function mrBody(M){
+  const R=moneyReport(M);if(!R.days.length)return `<div class="empty-state">Операцій ще немає.</div>`;
+  const T=R.T,lr2=x=>(Math.round(x*100)/100).toLocaleString('uk-UA',{maximumFractionDigits:2});
+  const line=(l,v,c,b)=>`<div class="mr-l${b?' b':''}"><span>${l}</span><span>${b?esc(mrM(v,c)):mrCol(v,c)}</span></div>`;
+  let h=`<div class="mr no-print-pad"><div class="mr-btns no-print"><button class="btn primary" type="button" data-act="mrxlsx">Excel</button><button class="btn" type="button" data-act="mrpdf">PDF</button></div>
+  <h1 class="mr-h1">Куди пішли гроші</h1><div class="small muted">За весь час: ${mrDate(R.from)} – ${mrDate(R.to)} · готівка</div><h2>Підсумок</h2>`;
+  const curs=[...new Set([...Object.keys(R.end.cash),...Object.keys(T.rec),...Object.keys(T.exOut),...Object.keys(T.exIn)])].sort((a,b)=>(a===BASE)-(b===BASE));
+  for(const c of curs){
+    let s='';const ex=c===BASE?0:(T.exOut[c]||0);
+    if(T.rec[c])s+=line('Отримано від інвестора',T.rec[c],c);
+    if(T.exIn[c])s+=line('Отримано від обміну',T.exIn[c],c);
+    if(ex){const rate=ex?(T.exIn[BASE]||0)/ex:0;s+=line(`Обміняно на гривні (середній курс ${lr2(rate)})`,-ex,c);}
+    if(c===BASE&&T.exOut[BASE])s+=line('Обміняно на валюту',-T.exOut[BASE],c);
+    if(T.inc[c])s+=line('Доходи',T.inc[c],c);
+    let sp=0;for(const g in T.spent)sp+=T.spent[g][c]||0;if(sp)s+=line('Витрачено',-sp,c);
+    if(T.bank[c])s+=line('Передано на рахунок ТОВ',T.bank[c],c);
+    if(T.loan[c])s+=line('Позики й аванси людям (чисто)',T.loan[c],c);
+    if(T.inv[c])s+=line(c===BASE?'Інвестору':'Інвестору (повернення, відсотки)',T.inv[c],c);
+    s+=line('= У касах',R.end.cash[c]||0,c,true);
+    h+=`<div class="card mr-card"><b>${c===BASE?'Гривні':c==='USD'?'Долари':esc(c)}</b>${s}</div>`;
+  }
+  const w=a=>a.map(([n,c,v])=>esc(n)+' '+mrN(v)+(c!==BASE?' '+(MR_SYM[c]||c):'')).join(', ');
+  h+=`<div class="card mr-card"><div class="mr-tot">Всього залишок грошей: ${esc(mrBoth(R.end.total))}</div><div class="small muted">у касах: ${esc(mrBoth(R.end.cash))}</div>${R.end.owedW.length?`<div class="small muted">нам винні: +${esc(mrBoth(R.end.owed))} (${w(R.end.owedW)})</div>`:''}${R.end.oweW.length?`<div class="small muted">ми винні: −${esc(mrBoth(R.end.owe))} (${w(R.end.oweW)})</div>`:''}
+    <div style="margin-top:8px"><b>Окремо:</b></div>${Object.keys(R.bankTot).length?`<div class="small">Передано на рахунок ТОВ: <b class="offv">${esc(mrBoth(R.bankTot))}</b> — не витрата і не борг, там свій звіт бухгалтерії</div>`:''}<div class="small">Борг інвестору: <b>${esc(mrBoth(R.invDebt))}</b></div></div>`;
+  const gl=mrSpentList(R);let spT=0;for(const g of gl)spT+=T.spent[g][BASE]||0;
+  h+=`<h2>Витрачено ${mrCol(-spT,BASE)}</h2><div class="card mr-card">${gl.map(g=>`<div class="mr-l"><b>${esc(g)}</b><span>${Object.keys(T.spent[g]).map(c=>mrCol(-T.spent[g][c],c)).join(' ')}</span></div>`).join('')}<div class="mr-l b"><span>Разом</span><span>${esc(mrM(-spT,BASE))}</span></div></div>`;
+  h+=`<h2>По днях</h2>`;
+  const it=(v,c,t,o)=>`<div class="mr-i${o?' click':''}"${o?` data-act="opview" data-v="${esc(o.day+'|'+o.id)}"`:''}>${mrCol(v,c)}${t?' — '+esc(t):''}</div>`;
+  for(const d of R.days.filter(mrHas).reverse()){
+    let b=`<div class="mr-d">${mrDate(d.date)}</div>`;
+    if(d.received.length){b+=`<div class="mr-s">Отримано</div>`+d.received.map(r=>it(r.amount,r.cur,r.who,r)).join('');}
+    if(d.income.length){b+=`<div class="mr-s">Доходи</div>`+d.income.map(r=>it(r.amount,r.cur,[r.group,r.comment].filter(Boolean).join(' — '),r)).join('');}
+    for(const x of d.exchange)b+=`<div class="mr-s">Обмін (курс ${lr2(x.rate)})</div>`+it(-x.out,x.outCur,'',x)+it(x.inA,x.inCur,'',x);
+    if(d.expenses.length){const bc={};for(const e of d.expenses)bc[e.cur]=(bc[e.cur]||0)+e.amount;b+=`<div class="mr-s">Витрати ${Object.keys(bc).map(c=>mrCol(-bc[c],c)).join(' ')}</div>`;
+      const gs={};for(const e of d.expenses)(gs[e.group]=gs[e.group]||[]).push(e);
+      for(const g of Object.keys(gs).sort((a,b2)=>mrGroupSort(a,b2,x=>gs[x].reduce((t,e)=>t+e.amount,0)))){const gsum={};for(const e of gs[g])gsum[e.cur]=(gsum[e.cur]||0)+e.amount;
+        b+=`<div class="mr-g"><b>${esc(g)}</b> ${Object.keys(gsum).map(c=>mrCol(-gsum[c],c)).join(' ')}</div>`+gs[g].slice().sort((x,y)=>y.amount-x.amount).map(e=>`<div class="mr-i2 click" data-act="opview" data-v="${esc(e.day+'|'+e.id)}">${mrCol(-e.amount,e.cur)}${e.comment?' — '+esc(e.comment):''}</div>`).join('');}}
+    for(const [k,t] of [['loans','Позики й аванси'],['investor','Інвестору'],['bank','Передано на рахунок ТОВ']])if(d[k].length)b+=`<div class="mr-s">${t}</div>`+d[k].slice().sort((x,y)=>y.amount-x.amount).map(r=>it(r.sign*r.amount,r.cur,[k==='bank'?'':r.who,r.comment].filter(Boolean).join(' — '),r)).join('');
+    b+=`<div class="mr-tot">Всього залишок: ${esc(mrBoth(d.total))}</div><div class="small muted">у касах: ${esc(mrBoth(d.cash))}${d.owedW.length?` · нам винні: +${esc(mrBoth(d.owed))}`:''}${d.oweW.length?` · ми винні: −${esc(mrBoth(d.owe))}`:''}</div>`;
+    h+=`<div class="card mr-day">${b}</div>`;
+  }
+  h+=`<div class="small muted" style="margin:8px 2px">«+» — гроші прийшли, «−» — пішли. Нараховане, але не виплачене (відсотки, зарплата) — не рух грошей. Натисніть рядок, щоб відкрити операцію.</div></div>`;
+  return h;
+}
+/* --- мінімальний запис .xlsx (zip без стиснення) --- */
+function crc32(b){let c,crc=0xFFFFFFFF;for(let n=0;n<b.length;n++){c=(crc^b[n])&0xFF;for(let k=0;k<8;k++)c=c&1?(c>>>1)^0xEDB88320:c>>>1;crc=(crc>>>8)^c;}return (crc^0xFFFFFFFF)>>>0;}
+function zipStore(files){
+  const enc=new TextEncoder();const parts=[],central=[];let off=0;
+  for(const f of files){const nb=enc.encode(f.name),data=typeof f.data==='string'?enc.encode(f.data):f.data,crc=crc32(data);
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,0x21,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,nb.length,true);
+    parts.push(new Uint8Array(h.buffer),nb,data);
+    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(14,0x21,true);c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,nb.length,true);c.setUint32(42,off,true);
+    central.push(new Uint8Array(c.buffer),nb);off+=30+nb.length+data.length;}
+  const cs=central.reduce((t,x)=>t+x.length,0);const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...central,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function xlsxBlob(sheets){
+  const x=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const colL=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;};
+  const sheetXml=sh=>{let rows='';sh.rows.forEach((r,ri)=>{let cs='';r.forEach((v,ci)=>{if(v==null||v==='')return;const o=typeof v==='object'?v:{v};const ref=colL(ci)+(ri+1);const st=o.s||(typeof o.v==='number'?2:0);
+      cs+=typeof o.v==='number'?`<c r="${ref}" s="${st}"><v>${o.v}</v></c>`:`<c r="${ref}" t="inlineStr" s="${st}"><is><t xml:space="preserve">${x(o.v)}</t></is></c>`;});rows+=`<row r="${ri+1}">${cs}</row>`;});
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">${sh.freeze?'<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>':''}</sheetView></sheetViews><cols>${sh.cols.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData>${sh.filter?`<autoFilter ref="A1:${colL(sh.rows[0].length-1)}${sh.rows.length}"/>`:''}</worksheet>`;};
+  const files=[
+    {name:'[Content_Types].xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`},
+    {name:'_rels/.rels',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
+    {name:'xl/workbook.xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s,i)=>`<sheet name="${x(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`},
+    {name:'xl/_rels/workbook.xml.rels',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`},
+    {name:'xl/styles.xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.##;[Red]\\-#,##0.##;&quot;–&quot;"/><numFmt numFmtId="165" formatCode="dd.mm.yyyy"/></numFmts><fonts count="4"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font><font><b/><sz val="14"/><name val="Arial"/></font><font><sz val="9"/><color rgb="FF666666"/><name val="Arial"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="7"><xf fontId="0"/><xf fontId="1" applyFont="1"/><xf fontId="0" numFmtId="164" applyNumberFormat="1"/><xf fontId="1" numFmtId="164" applyFont="1" applyNumberFormat="1"/><xf fontId="2" applyFont="1"/><xf fontId="3" applyFont="1"/><xf fontId="0" numFmtId="165" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`},
+    ...sheets.map((s,i)=>({name:`xl/worksheets/sheet${i+1}.xml`,data:sheetXml(s)}))];
+  return zipStore(files);
+}
+function mrXlsx(M){
+  const R=moneyReport(M),T=R.T,B=v=>({v,s:1}),BN=v=>({v:r2(v),s:3}),N=v=>({v:r2(v),s:2}),G=v=>({v,s:5});
+  const xd=d=>{const t=Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10));return {v:t/86400000+25569,s:6};};
+  const sum=[[{v:'Куди пішли гроші',s:4}],[G(`За весь час: ${mrDate(R.from)} – ${mrDate(R.to)} · готівка`)],[],['','₴','$']];
+  const cv=(o,c)=>o[c]||0;let sp={};for(const g in T.spent)for(const c in T.spent[g])sp[c]=(sp[c]||0)+T.spent[g][c];
+  const L=(l,o,sg=1)=>{if(Math.abs(cv(o,BASE))>=0.005||Math.abs(cv(o,'USD'))>=0.005)sum.push([l,N(sg*cv(o,BASE)),N(sg*cv(o,'USD'))]);};
+  L('Отримано від інвестора',T.rec);L('Отримано від обміну',T.exIn);L('Обміняно (віддали)',T.exOut,-1);L('Доходи',T.inc);L('Витрачено',sp,-1);L('Передано на рахунок ТОВ',T.bank);L('Позики й аванси людям (чисто)',T.loan);L('Інвестору',T.inv);
+  sum.push([B('Разом у касах'),BN(cv(R.end.cash,BASE)),BN(cv(R.end.cash,'USD'))]);
+  sum.push(['Нам винні',N(cv(R.end.owed,BASE)),N(cv(R.end.owed,'USD'))],['Ми винні',N(-cv(R.end.owe,BASE)),N(-cv(R.end.owe,'USD'))]);
+  sum.push([B('Всього залишок грошей'),BN(cv(R.end.total,BASE)),BN(cv(R.end.total,'USD'))],[],[B('Окремо')]);
+  sum.push(['Передано на рахунок ТОВ (не витрата і не борг)',N(cv(R.bankTot,BASE)),N(cv(R.bankTot,'USD'))],['Борг інвестору',N(cv(R.invDebt,BASE)),N(cv(R.invDebt,'USD'))],[],[B('Витрачено по групах'),'₴','$']);
+  for(const g of mrSpentList(R))sum.push([B(g),N(-cv(T.spent[g],BASE)),N(-cv(T.spent[g],'USD'))]);
+  sum.push([B('Разом'),BN(-cv(sp,BASE)),BN(-cv(sp,'USD'))]);
+  const mv=[[B('Дата'),B('Розділ'),B('Група / кому'),B('Опис'),B('Сума ₴'),B('Сума $')]];
+  const row=(d,sec,g,desc,c,v)=>mv.push([xd(d),sec,g,desc||'',c===BASE?N(v):'',c==='USD'?N(v):'']);
+  const byDay=[['','','₴','$']];const pr=(t,u,s,b,ind=0)=>byDay.push(['','  '.repeat(ind)+t,u==null?'':(b?BN(u):N(u)),s==null?'':(b?BN(s):N(s))].map((v,i)=>i===1&&b?B(v):v));
+  const am=(c,v)=>c===BASE?[v,null]:[null,v];
+  for(const d of R.days.filter(mrHas)){
+    byDay.push(['',{v:mrDate(d.date),s:4}]);
+    if(d.received.length){pr('Отримано',null,null,true);for(const r of d.received){pr(r.who,...am(r.cur,r.amount),false,1);row(d.date,'Отримано',r.who,r.comment,r.cur,r.amount);}}
+    if(d.income.length){pr('Доходи',null,null,true);for(const r of d.income){pr([r.group,r.comment].filter(Boolean).join(' — '),...am(r.cur,r.amount),false,1);row(d.date,'Доходи',r.group,r.comment,r.cur,r.amount);}}
+    for(const x of d.exchange){pr(`Обмін (курс ${r2(x.rate)})`,null,null,true);pr('віддали',...am(x.outCur,-x.out),false,1);pr('отримали',...am(x.inCur,x.inA),false,1);row(d.date,'Обмін','віддали',`курс ${r2(x.rate)}`,x.outCur,-x.out);row(d.date,'Обмін','отримали',`курс ${r2(x.rate)}`,x.inCur,x.inA);}
+    if(d.expenses.length){const gs={};for(const e of d.expenses)(gs[e.group]=gs[e.group]||[]).push(e);pr('Витрати',-d.expenses.filter(e=>e.cur===BASE).reduce((t,e)=>t+e.amount,0),null,true);
+      for(const g of Object.keys(gs).sort((a,b)=>mrGroupSort(a,b,k=>gs[k].reduce((t,e)=>t+e.amount,0)))){pr(g,-gs[g].filter(e=>e.cur===BASE).reduce((t,e)=>t+e.amount,0),null,true,1);
+        for(const e of gs[g].slice().sort((x,y)=>y.amount-x.amount)){pr(e.comment||'(без коментаря)',...am(e.cur,-e.amount),false,2);row(d.date,'Витрати',g,e.comment,e.cur,-e.amount);}}}
+    for(const [k,t] of [['loans','Позики й аванси'],['investor','Інвестору'],['bank','Передано на рахунок ТОВ']])if(d[k].length){pr(t,null,null,true);for(const r of d[k]){pr([k==='bank'?'':r.who,r.comment].filter(Boolean).join(' — ')||t,...am(r.cur,r.sign*r.amount),false,1);row(d.date,t,r.who,r.comment,r.cur,r.sign*r.amount);}}
+    pr('Всього залишок',cv(d.total,BASE),cv(d.total,'USD'),true);pr('у касах',cv(d.cash,BASE),cv(d.cash,'USD'),false,1);
+    if(d.owedW.length)pr('нам винні',cv(d.owed,BASE),cv(d.owed,'USD'),false,1);if(d.oweW.length)pr('ми винні',-cv(d.owe,BASE),-cv(d.owe,'USD'),false,1);byDay.push([]);
+  }
+  return xlsxBlob([{name:'Підсумок',rows:sum,cols:[46,16,14]},{name:'Рух',rows:mv,cols:[12,24,26,60,14,12],freeze:true,filter:true},{name:'По днях',rows:byDay,cols:[3,70,16,12],freeze:true}]);
+}
+/* --- PDF без бібліотек: сторінки малюються на canvas і складаються в PDF як картинки (працює і в iPhone-програмі з іконки) --- */
+function mrLines(M){
+  const R=moneyReport(M),T=R.T,L=[],lr2=x=>(Math.round(x*100)/100).toLocaleString('uk-UA',{maximumFractionDigits:2});
+  const P=(o)=>L.push(o);const amt=(v,c)=>({r:mrM(v,c,true),rc:v>0?'#1a7f37':v<0?'#c62828':'#000'});
+  P({t:'Куди пішли гроші',sz:30,b:1});P({t:`За весь час: ${mrDate(R.from)} – ${mrDate(R.to)} · готівка`,sz:15,c:'#666'});P({gap:14});
+  P({t:'ПІДСУМОК',sz:15,b:1,c:'#666'});
+  const curs=[...new Set([...Object.keys(R.end.cash),...Object.keys(T.rec),...Object.keys(T.exOut),...Object.keys(T.exIn)])].sort((a,b)=>(a===BASE)-(b===BASE));
+  for(const c of curs){P({gap:6});P({t:c===BASE?'Гривні':c==='USD'?'Долари':c,b:1,sz:18});
+    const ln=(t,v)=>P(Object.assign({t,line:1},amt(v,c)));const ex=c===BASE?0:(T.exOut[c]||0);
+    if(T.rec[c])ln('Отримано від інвестора',T.rec[c]);if(T.exIn[c])ln('Отримано від обміну',T.exIn[c]);
+    if(ex)ln(`Обміняно на гривні (середній курс ${lr2((T.exIn[BASE]||0)/ex)})`,-ex);
+    if(c===BASE&&T.exOut[BASE])ln('Обміняно на валюту',-T.exOut[BASE]);if(T.inc[c])ln('Доходи',T.inc[c]);
+    let sp=0;for(const g in T.spent)sp+=T.spent[g][c]||0;if(sp)ln('Витрачено',-sp);
+    if(T.bank[c])ln('Передано на рахунок ТОВ',T.bank[c]);if(T.loan[c])ln('Позики й аванси людям (чисто)',T.loan[c]);if(T.inv[c])ln('Інвестору',T.inv[c]);
+    P({t:'= У касах',r:mrM(R.end.cash[c]||0,c),b:1,top:1});}
+  P({gap:10});P({t:'Всього залишок грошей: '+mrBoth(R.end.total),b:1,sz:19});P({t:'у касах: '+mrBoth(R.end.cash),c:'#666'});
+  const w=a=>a.map(([n,c,v])=>n+' '+mrN(v)+(c!==BASE?' '+(MR_SYM[c]||c):'')).join(', ');
+  if(R.end.owedW.length)P({t:`нам винні: +${mrBoth(R.end.owed)} (${w(R.end.owedW)})`,c:'#666'});
+  if(R.end.oweW.length)P({t:`ми винні: −${mrBoth(R.end.owe)} (${w(R.end.oweW)})`,c:'#666'});
+  P({gap:6});P({t:'Окремо:',b:1});if(Object.keys(R.bankTot).length)P({t:'Передано на рахунок ТОВ: '+mrBoth(R.bankTot)+' — не витрата і не борг'});P({t:'Борг інвестору: '+mrBoth(R.invDebt)});
+  P({gap:14});const gl=mrSpentList(R);let spT=0;for(const g of gl)spT+=T.spent[g][BASE]||0;
+  P({t:'ВИТРАЧЕНО',sz:15,b:1,c:'#666'});for(const g of gl)P(Object.assign({t:g,b:1,line:1},amt(-(T.spent[g][BASE]||0),BASE)));P({t:'Разом',r:mrM(-spT,BASE),b:1,top:1});
+  P({gap:14});P({t:'ПО ДНЯХ',sz:15,b:1,c:'#666'});
+  for(const d of R.days.filter(mrHas)){const B=[];const Q=o=>B.push(o);
+    Q({gap:8});Q({t:mrDate(d.date),b:1,sz:20,top:1});
+    const it=(v,c,t,ind)=>Q(Object.assign({t:t||'',ind:ind||1},amt(v,c)));
+    if(d.received.length){Q({t:'Отримано',b:1});d.received.forEach(r=>it(r.amount,r.cur,r.who));}
+    if(d.income.length){Q({t:'Доходи',b:1});d.income.forEach(r=>it(r.amount,r.cur,[r.group,r.comment].filter(Boolean).join(' — ')));}
+    for(const x of d.exchange){Q({t:`Обмін (курс ${lr2(x.rate)})`,b:1});it(-x.out,x.outCur,'віддали');it(x.inA,x.inCur,'отримали');}
+    if(d.expenses.length){const gs={};for(const e of d.expenses)(gs[e.group]=gs[e.group]||[]).push(e);
+      Q(Object.assign({t:'Витрати',b:1},amt(-d.expenses.filter(e=>e.cur===BASE).reduce((t,e)=>t+e.amount,0),BASE)));
+      for(const g of Object.keys(gs).sort((a,b)=>mrGroupSort(a,b,k=>gs[k].reduce((t,e)=>t+e.amount,0)))){Q(Object.assign({t:g,b:1,ind:1},amt(-gs[g].filter(e=>e.cur===BASE).reduce((t,e)=>t+e.amount,0),BASE)));
+        gs[g].slice().sort((x,y)=>y.amount-x.amount).forEach(e=>it(-e.amount,e.cur,e.comment||'(без коментаря)',2));}}
+    for(const [k,t] of [['loans','Позики й аванси'],['investor','Інвестору'],['bank','Передано на рахунок ТОВ']])if(d[k].length){Q({t,b:1});d[k].forEach(r=>it(r.sign*r.amount,r.cur,[k==='bank'?'':r.who,r.comment].filter(Boolean).join(' — ')||t));}
+    Q({t:'Всього залишок: '+mrBoth(d.total),b:1});
+    Q({t:'у касах: '+mrBoth(d.cash)+(d.owedW.length?' · нам винні: +'+mrBoth(d.owed):'')+(d.oweW.length?' · ми винні: −'+mrBoth(d.owe):''),c:'#666',sz:13});
+    L.push({block:B});}
+  return L;
+}
+function mrPdfBlob(M){return mrPdfFromPages(mrPdfPages(M));}
+function mrPdfPages(M){
+  const W=1240,H=1754,MX=90,MY=100,FONT='-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif',S=1.9;
+  const pages=[];let cv,cx,y;
+  const newPage=()=>{cv=document.createElement('canvas');cv.width=W;cv.height=H;cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,W,H);y=MY;pages.push(cv);
+    cx.font=`${12*S}px ${FONT}`;cx.fillStyle='#999';cx.textAlign='right';cx.fillText(String(pages.length),W-MX,H-50);cx.textAlign='left';};
+  const font=o=>`${o.b?'700 ':''}${(o.sz||15)*S}px ${FONT}`;
+  const wrap=(t,maxW)=>{const out=[];let cur='';for(const w of String(t).split(' ')){const n=cur?cur+' '+w:w;if(cx.measureText(n).width>maxW&&cur){out.push(cur);cur=w;}else cur=n;}out.push(cur);return out;};
+  const measure=o=>{if(o.gap)return o.gap*S;cx.font=font(o);const ind=(o.ind||0)*22*S;let rw=0;if(o.r){rw=cx.measureText(o.r).width+20*S;}
+    const lines=wrap(o.t||'',W-2*MX-ind-rw);return lines.length*(o.sz||15)*S*1.35+(o.line||o.top?8*S:3*S);};
+  const draw=o=>{if(o.gap){y+=o.gap*S;return;}const lh=(o.sz||15)*S*1.35,ind=(o.ind||0)*22*S;
+    if(o.top){cx.fillStyle='#000';cx.fillRect(MX,y,W-2*MX,o.sz>18?1.5:3);y+=6*S;}
+    cx.font=font(o);let rw=0;if(o.r){rw=cx.measureText(o.r).width+20*S;}
+    const lines=wrap(o.t||'',W-2*MX-ind-rw);cx.textBaseline='top';cx.fillStyle=o.c||'#000';
+    lines.forEach((l,i)=>cx.fillText(l,MX+ind,y+i*lh));
+    if(o.r){cx.fillStyle=o.rc||'#000';cx.textAlign='right';cx.fillText(o.r,W-MX,y);cx.textAlign='left';}
+    y+=lines.length*lh;if(o.line){y+=4*S;cx.fillStyle='#ddd';cx.fillRect(MX,y,W-2*MX,2);y+=4*S;}else y+=3*S;};
+  newPage();
+  for(const o of mrLines(M)){
+    if(o.block){const h=o.block.reduce((t,x)=>t+measure(x),0);if(y+h>H-MY&&h<H-2*MY)newPage();for(const x of o.block){if(y+measure(x)>H-MY)newPage();draw(x);}}
+    else{if(y+measure(o)>H-MY)newPage();draw(o);}}
+  return pages;
+}
+function mrPdfFromPages(pages){
+  const W=pages[0].width,H=pages[0].height;
+  /* збираємо PDF: кожна сторінка — JPEG на весь аркуш A4 */
+  const enc=new TextEncoder(),chunks=[],offs=[];let len=0;
+  const push=x=>{const b=typeof x==='string'?enc.encode(x):x;chunks.push(b);len+=b.length;};
+  const obj=(n,body)=>{offs[n]=len;push(`${n} 0 obj\n`);body();push('\nendobj\n');};
+  const jpgs=pages.map(p=>{const s=atob(p.toDataURL('image/jpeg',0.85).split(',')[1]);const b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);return b;});
+  const n=pages.length,PW=595.28,PH=841.89;
+  push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  obj(1,()=>push('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2,()=>push(`<< /Type /Pages /Count ${n} /Kids [${pages.map((_,i)=>`${3+i*3} 0 R`).join(' ')}] >>`));
+  jpgs.forEach((j,i)=>{const pg=3+i*3,ct=pg+1,im=pg+2,cs=`q ${PW} 0 0 ${PH} 0 0 cm /Im0 Do Q`;
+    obj(pg,()=>push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im0 ${im} 0 R >> >> /Contents ${ct} 0 R >>`));
+    obj(ct,()=>push(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
+    obj(im,()=>{push(`<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${j.length} >>\nstream\n`);push(j);push('\nendstream');});});
+  const xref=len,total=3+n*3;let x=`xref\n0 ${total}\n0000000000 65535 f \n`;for(let i=1;i<total;i++)x+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
+  push(x+`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  return new Blob(chunks,{type:'application/pdf'});
+}
+/* Перегляд PDF у самій програмі: сторінки на весь екран, «Збільшити», «Надіслати / зберегти», «Закрити» */
+function mrPreview(M){
+  const pages=mrPdfPages(M),name=mrFileName().replace(/\.xlsx$/,'.pdf');let blob=null;
+  const ov=document.createElement('div');ov.id='mr-prev';
+  ov.innerHTML=`<div class="mrp-bar"><button class="btn" type="button" data-mrp="close">Закрити</button><button class="btn" type="button" data-mrp="zoom">Збільшити</button><button class="btn primary" type="button" data-mrp="send">Надіслати / зберегти</button></div><div class="mrp-pages"></div>`;
+  const box=ov.querySelector('.mrp-pages');for(const c of pages){const im=new Image();im.src=c.toDataURL('image/jpeg',0.85);im.alt='сторінка';box.appendChild(im);}
+  ov.addEventListener('click',e=>{const b=e.target.closest('[data-mrp]');if(!b)return;const a=b.dataset.mrp;
+    if(a==='close'){ov.remove();document.body.style.overflow='';}
+    else if(a==='zoom'){const z=box.classList.toggle('z');b.textContent=z?'Зменшити':'Збільшити';}
+    else if(a==='send'){try{blob=blob||mrPdfFromPages(pages);mrSend(blob,name);}catch(err){toast('Не вдалося зробити PDF');}}});
+  document.body.appendChild(ov);document.body.style.overflow='hidden';
+}
+function mrSend(blob,name){const f=new File([blob],name,{type:blob.type});
+  if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:'Куди пішли гроші'}).catch(()=>{});else mrDownload(f,name);}
+function mrFileName(){return `Куди пішли гроші ${todayStr()}.xlsx`;}
+function mrDownload(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);}
 
 function accSettings(){
   if(!canAdmin)return '';const c=C();const ac=c.acct||{};
@@ -1769,6 +2021,11 @@ document.addEventListener('click',async e=>{
     case 'pickrow':{const k=el.dataset.k;closePicker();setSel(k,v);break;}
     case 'pkclose':closePicker();break;
     case 'pknoop':break;
+    case 'gozg':location.hash='#zvitgroshi';break;
+    case 'mrxlsx':try{mrSend(mrXlsx(curM),mrFileName());}catch(err){toast('Не вдалося зробити Excel');}break;
+    case 'mrpdf':{toast('Готую PDF…');setTimeout(()=>{try{mrPreview(curM);}catch(err){toast('Не вдалося зробити PDF');}},50);break;}
+    case 'mrshare':{try{const f=new File([mrXlsx(curM)],mrFileName(),{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:'Куди пішли гроші'}).catch(()=>{});else mrDownload(f,f.name);}catch(err){toast('Не вдалося поділитися');}break;}
     case 'accsort':ui.acc.sort=v;render();break;
     case 'acconly':ui.acc.acc='';ui.acc.an='';ui.acc.only=v;render();window.scrollTo(0,0);break;
     case 'anopen':ui.acc.an=v;render();window.scrollTo(0,0);break;
