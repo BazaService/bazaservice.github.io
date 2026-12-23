@@ -99,6 +99,9 @@ tr.click{cursor:pointer}.stat.click,.hero.click{cursor:pointer}.stat.click:activ
 td .an{display:block;font-size:12px;color:var(--muted);font-weight:400}
 td.code{font-weight:800}
 .cl .n.offn,.offv{color:#d4a20c}
+.mr-btns{display:flex}#mr-prev{position:fixed;inset:0;z-index:9999;background:#525659;display:flex;flex-direction:column}
+.mrp-bar{display:flex;gap:6px;padding:calc(env(safe-area-inset-top) + 8px) 8px 8px;background:#2b2b2b}.mrp-bar .btn{flex:1;margin:0;width:auto;padding:10px 4px;font-size:14px}
+.mrp-pages{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px 8px calc(env(safe-area-inset-bottom) + 10px)}.mrp-pages img{display:block;width:100%;margin:0 auto 10px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}.mrp-pages.z img{width:220%;max-width:none}
 .mr-btns{display:flex;gap:8px;margin-bottom:12px}.mr-btns .btn{flex:1;margin:0;width:auto}.mr-l>span:last-child{white-space:nowrap;text-align:right}.mr-h1{font-size:24px;margin:4px 0 2px}.mr-card{margin-bottom:10px}.mr-l{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.mr-l:last-child{border-bottom:0}.mr-l.b{font-weight:800;border-top:2px solid var(--text)}
 .mr-tot{font-weight:800;font-size:15px;margin-top:8px}.mr-day{margin-bottom:10px}.mr-d{font-weight:800;font-size:16px;margin-bottom:4px}.mr-s{font-weight:700;margin-top:8px;font-size:14px}.mr-g{margin:4px 0 0 10px;font-size:14px}.mr-i{margin-left:10px;font-size:14px;padding:2px 0}.mr-i2{margin-left:22px;font-size:13px;padding:2px 0}
 @media print{body{background:#fff!important;color:#000!important}nav.tabs,header,.top,#testbar,.fab,.no-print,.toast,#upd-bar{display:none!important}.card{box-shadow:none!important;border:0!important;break-inside:avoid;background:#fff!important}.mr-day{break-inside:avoid;border-bottom:1px solid #bbb!important;border-radius:0!important}.pos{color:#1a7f37!important}.neg{color:#c62828!important}}
@@ -322,7 +325,7 @@ tr.badrow td{background:var(--out-soft);color:var(--out);font-weight:700}
   <a href="#zvit" data-tab="zvit"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Звіт<span class="badge" id="badge" hidden></span></a>
 </div></nav>
 <div id="sheet-root"></div>
-<div class="ver" id="ver">версія 36</div>
+<div class="ver" id="ver">версія 37</div>
 
 <script type="module">
 let initializeApp,getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,fdoc,fcol,setDoc,getDoc,fsnap,writeBatch,firebaseConfig;
@@ -1546,7 +1549,8 @@ function mrLines(M){
     L.push({block:B});}
   return L;
 }
-function mrPdfBlob(M){
+function mrPdfBlob(M){return mrPdfFromPages(mrPdfPages(M));}
+function mrPdfPages(M){
   const W=1240,H=1754,MX=90,MY=100,FONT='-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif',S=1.9;
   const pages=[];let cv,cx,y;
   const newPage=()=>{cv=document.createElement('canvas');cv.width=W;cv.height=H;cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,W,H);y=MY;pages.push(cv);
@@ -1566,6 +1570,10 @@ function mrPdfBlob(M){
   for(const o of mrLines(M)){
     if(o.block){const h=o.block.reduce((t,x)=>t+measure(x),0);if(y+h>H-MY&&h<H-2*MY)newPage();for(const x of o.block){if(y+measure(x)>H-MY)newPage();draw(x);}}
     else{if(y+measure(o)>H-MY)newPage();draw(o);}}
+  return pages;
+}
+function mrPdfFromPages(pages){
+  const W=pages[0].width,H=pages[0].height;
   /* збираємо PDF: кожна сторінка — JPEG на весь аркуш A4 */
   const enc=new TextEncoder(),chunks=[],offs=[];let len=0;
   const push=x=>{const b=typeof x==='string'?enc.encode(x):x;chunks.push(b);len+=b.length;};
@@ -1582,6 +1590,18 @@ function mrPdfBlob(M){
   const xref=len,total=3+n*3;let x=`xref\n0 ${total}\n0000000000 65535 f \n`;for(let i=1;i<total;i++)x+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
   push(x+`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
   return new Blob(chunks,{type:'application/pdf'});
+}
+/* Перегляд PDF у самій програмі: сторінки на весь екран, «Збільшити», «Надіслати / зберегти», «Закрити» */
+function mrPreview(M){
+  const pages=mrPdfPages(M),name=mrFileName().replace(/\.xlsx$/,'.pdf');let blob=null;
+  const ov=document.createElement('div');ov.id='mr-prev';
+  ov.innerHTML=`<div class="mrp-bar"><button class="btn" type="button" data-mrp="close">Закрити</button><button class="btn" type="button" data-mrp="zoom">Збільшити</button><button class="btn primary" type="button" data-mrp="send">Надіслати / зберегти</button></div><div class="mrp-pages"></div>`;
+  const box=ov.querySelector('.mrp-pages');for(const c of pages){const im=new Image();im.src=c.toDataURL('image/jpeg',0.85);im.alt='сторінка';box.appendChild(im);}
+  ov.addEventListener('click',e=>{const b=e.target.closest('[data-mrp]');if(!b)return;const a=b.dataset.mrp;
+    if(a==='close'){ov.remove();document.body.style.overflow='';}
+    else if(a==='zoom'){const z=box.classList.toggle('z');b.textContent=z?'Зменшити':'Збільшити';}
+    else if(a==='send'){try{blob=blob||mrPdfFromPages(pages);mrSend(blob,name);}catch(err){toast('Не вдалося зробити PDF');}}});
+  document.body.appendChild(ov);document.body.style.overflow='hidden';
 }
 function mrSend(blob,name){const f=new File([blob],name,{type:blob.type});
   if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:'Куди пішли гроші'}).catch(()=>{});else mrDownload(f,name);}
@@ -2003,7 +2023,7 @@ document.addEventListener('click',async e=>{
     case 'pknoop':break;
     case 'gozg':location.hash='#zvitgroshi';break;
     case 'mrxlsx':try{mrSend(mrXlsx(curM),mrFileName());}catch(err){toast('Не вдалося зробити Excel');}break;
-    case 'mrpdf':{toast('Готую PDF…');setTimeout(()=>{try{mrSend(mrPdfBlob(curM),mrFileName().replace(/\.xlsx$/,'.pdf'));}catch(err){toast('Не вдалося зробити PDF');}},50);break;}
+    case 'mrpdf':{toast('Готую PDF…');setTimeout(()=>{try{mrPreview(curM);}catch(err){toast('Не вдалося зробити PDF');}},50);break;}
     case 'mrshare':{try{const f=new File([mrXlsx(curM)],mrFileName(),{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
       if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:'Куди пішли гроші'}).catch(()=>{});else mrDownload(f,f.name);}catch(err){toast('Не вдалося поділитися');}break;}
     case 'accsort':ui.acc.sort=v;render();break;
