@@ -99,7 +99,7 @@ tr.click{cursor:pointer}.stat.click,.hero.click{cursor:pointer}.stat.click:activ
 td .an{display:block;font-size:12px;color:var(--muted);font-weight:400}
 td.code{font-weight:800}
 .cl .n.offn,.offv{color:#d4a20c}
-.mr-btns{display:flex}#mr-prev{position:fixed;inset:0;z-index:9999;background:#525659;display:flex;flex-direction:column}
+.mr-btns{display:flex}.rm-ask{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;margin:4px 0 8px;border-radius:12px;background:rgba(198,40,40,.08)}.rm-ask .small{flex-basis:100%}.rm-ask .btn{flex:1;margin:0;width:auto}#mr-prev{position:fixed;inset:0;z-index:9999;background:#525659;display:flex;flex-direction:column}
 .mrp-bar{display:flex;gap:6px;padding:calc(env(safe-area-inset-top) + 8px) 8px 8px;background:#2b2b2b}.mrp-bar .btn{flex:1;margin:0;width:auto;padding:10px 4px;font-size:14px}
 .mrp-pages{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px 8px calc(env(safe-area-inset-bottom) + 10px)}.mrp-pages img{display:block;width:100%;margin:0 auto 10px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}.mrp-pages.z img{width:220%;max-width:none}
 .mr-btns{display:flex;gap:8px;margin-bottom:12px}.mr-btns .btn{flex:1;margin:0;width:auto}.mr-l>span:last-child{white-space:nowrap;text-align:right}.mr-h1{font-size:24px;margin:4px 0 2px}.mr-card{margin-bottom:10px}.mr-l{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.mr-l:last-child{border-bottom:0}.mr-l.b{font-weight:800;border-top:2px solid var(--text)}
@@ -325,7 +325,7 @@ tr.badrow td{background:var(--out-soft);color:var(--out);font-weight:700}
   <a href="#zvit" data-tab="zvit"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Звіт<span class="badge" id="badge" hidden></span></a>
 </div></nav>
 <div id="sheet-root"></div>
-<div class="ver" id="ver">версія 37</div>
+<div class="ver" id="ver">версія 38</div>
 
 <script type="module">
 let initializeApp,getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,fdoc,fcol,setDoc,getDoc,fsnap,writeBatch,firebaseConfig;
@@ -2044,7 +2044,13 @@ document.addEventListener('click',async e=>{
       try{await db.doc('clients/'+v).update({archived:!cl.archived});}catch(err){toast('Не вдалося змінити');}break;}
     case 'addchip':{const k=el.dataset.k;const inp=document.getElementById('add-'+k);let val=inp.value.trim();if(k==='currencies')val=val.toUpperCase().slice(0,5);if(!val)return;const c=cloneCfg();if(!c[k].includes(val))c[k].push(val);saveCfg(c,true);render(true);break;}
     case 'mvchip':case 'mvbox':{const c=cloneCfg();const arr=act==='mvbox'?c.boxes:c[el.dataset.k];const i=+el.dataset.i,j=i+(+el.dataset.d);if(j<0||j>=arr.length)return;[arr[i],arr[j]]=[arr[j],arr[i]];saveCfg(c,true);render(true);break;}
-    case 'rmchip':{const k=el.dataset.k;const c=cloneCfg();if(k==='currencies'&&c.currencies[+el.dataset.i]===BASE){toast('Гривню прибрати не можна');return;}c[k].splice(+el.dataset.i,1);saveCfg(c,true);render(true);break;}
+    case 'rmchip':{const k=el.dataset.k;const c=cloneCfg();if(k==='currencies'&&c.currencies[+el.dataset.i]===BASE){toast('Гривню прибрати не можна');return;}
+      const row=el.closest('.orow');const L=k==='positions'?positions():c[k];const name=L[+el.dataset.i];
+      if(row&&!row.querySelector('.rm-ask')){document.querySelectorAll('.rm-ask').forEach(x=>x.remove());const a=document.createElement('div');a.className='rm-ask';
+        a.innerHTML=`<span class="small">Видалити «${esc(name)}»? Старі записи лишаться.</span><button class="btn danger solid" type="button" data-act="rmchip2" data-k="${esc(k)}" data-i="${el.dataset.i}">Так, видалити</button><button class="btn" type="button" data-act="rmno">Ні</button>`;row.after(a);}
+      break;}
+    case 'rmno':document.querySelectorAll('.rm-ask').forEach(x=>x.remove());break;
+    case 'rmchip2':{const k=el.dataset.k;const c=cloneCfg();if(k==='currencies'&&c.currencies[+el.dataset.i]===BASE){toast('Гривню прибрати не можна');return;}c[k].splice(+el.dataset.i,1);saveCfg(c,true);render(true);break;}
   }
 });
 document.addEventListener('input',e=>{
