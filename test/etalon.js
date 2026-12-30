@@ -1,5 +1,5 @@
 // Версія еталону: збільшувати, коли змінюються дані еталону. Якщо в базі старіша — «Перевірка» попросить скинути.
-export const ETALON_VER = 6;
+export const ETALON_VER = 7;
 // Еталонні дані для тестової версії і очікувані результати. Погоджено з власником 26.11.2026.
 // Усі суми круглі. Витрат у валюті немає (як у житті). Курс: 01 обмін по 40, 15 обмін по 42 → сьогодні 42.
 //
@@ -53,7 +53,7 @@ export function etalonData(month) {
     op(10, { type: 'expense',   payVia: 'box', from: 'b-a', amount: 900, category: 'Ремонт', deleted: true, comment: 'Еталон: ВИДАЛЕНА, не має рахуватись' }),
     op(15, { type: 'exchange',  from: 'b-a', to: 'b-a', cur: 'USD', amount: 200, cur2: 'UAH', amount2: 8400, rate: 42, comment: 'Еталон: обмін 200 $ по 42 (курс зріс)' }),
     op(10, { type: 'clientOut', client: 'c-emp', from: 'b-b', amount: 300, comment: 'Еталон: аванс Петру' }),
-    op(25, { type: 'expense', payVia: 'client', client: 'c-emp', amount: 800, category: 'ЗП штат', salaryFor: { month }, comment: 'Еталон: зарплата Петру за місяць' }),
+    op(25, { type: 'expense', payVia: 'client', client: 'c-emp', amount: 800, category: 'ЗП штат', salaryFor: { month, card: 200 }, comment: 'Еталон: зарплата Петру за місяць (повна 1 000, на карту 200)' }),
     op(12, { type: 'clientOut', client: 'c-bank', from: 'b-b', amount: 1000, comment: 'Еталон: поклали готівку на рахунок ТОВ' }),
     op(25, { type: 'expense', payVia: 'client', client: 'c-int', cur: 'USD', amount: 10, rate: 42, category: 'Відсотки інвестору', interestFor: { client: 'c-inv', month, pct: 1, parts: { [month]: 10 } }, comment: 'Еталон: відсотки інвестору за місяць (25-го)' }),
   ];
@@ -111,6 +111,8 @@ export const EXPECTED = [
   { group: 'Відсотки', label: 'Відсотки інвестору за місяць (розрахунок по днях)', key: 'intdue', value: 10, cur: 'USD' },
   { group: 'Відсотки', label: 'Місяців, де ще треба нарахувати', key: 'intpending', value: 0, cur: '' },
   { group: 'Зарплата', label: 'Місяців, де ще треба нарахувати зарплату', key: 'salpending', value: 0, cur: '' },
+  { group: 'Зарплата', label: 'Петро: повна зарплата (готівка 800 + на карту 200)', key: 'salfull', value: 1000, cur: 'UAH' },
+  { group: 'Зарплата', label: 'Петро: на карту (лише інформація)', key: 'salcard', value: 200, cur: 'UAH' },
   { group: 'Інше',    label: 'Курс долара',               key: 'rate:USD',    value: 42,     cur: 'UAH' },
   { group: 'Інше',    label: 'Кількість операцій (без видалених)', key: 'ops', value: 14,    cur: '' },
 ];
@@ -136,6 +138,7 @@ export function actualValue(M, ctx, key) {
     case 'ops': return M.ops.length;
     case 'offcash': return M.offCash;
     case 'salpending': { if (!ctx.salaryPending) return null; const [y, m] = ctx.month.split('-').map(Number); return ctx.salaryPending(M.ops, ctx.month + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0')).filter(x => x === ctx.month).length; }
+    case 'salfull': case 'salcard': { if (!ctx.salaryInfo) return null; const x = ctx.salaryInfo(M.ops, ctx.month)['c-emp']; return x ? (p[0] === 'salfull' ? x.full : x.card) : 0; }
     case 'intdue': return ctx.interestDue ? ctx.interestDue(M.ops, 'c-inv', ctx.month, 1, ctx.month + '-01', 'USD').amount : null;
     case 'intpending': { if (!ctx.interestPending) return null; const [y, m] = ctx.month.split('-').map(Number); const ld = ctx.month + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0'); return ctx.interestPending(M.ops, ld > '2099' ? ld : ld).length; }
     case 'need': { const c = p[1]; let have = (M.cash[c] || 0), owe = 0; for (const k in M.cli) { const v = (M.cli[k] || {})[c] || 0; if (v > 0) have += v; else owe -= v; } return Math.round((owe - have) * 100) / 100; }
