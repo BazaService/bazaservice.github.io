@@ -99,7 +99,8 @@ tr.click{cursor:pointer}.stat.click,.hero.click{cursor:pointer}.stat.click:activ
 td .an{display:block;font-size:12px;color:var(--muted);font-weight:400}
 td.code{font-weight:800}
 .cl .n.offn,.offv{color:#d4a20c}
-.mr-btns{display:flex}.sal-card{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px}.sal-h{display:flex;flex-direction:column;margin-bottom:6px}.sal-g{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}.sal-g label{font-size:14px}.sal-in{width:100%;font-size:16px}.sal-v{font-size:15px}.sal-pr{display:flex;gap:6px}.sal-pr input{flex:1;min-width:0}.sal-fill{margin:0;width:auto;padding:6px 8px;font-size:13px;white-space:nowrap}.sal-bs{width:100%}.sal-tot{margin-top:6px}
+.mr-btns{display:flex}.zp-h{display:flex;flex-direction:column;align-items:flex-start;width:100%;background:none;border:0;padding:0 0 6px;color:inherit;text-align:left;font:inherit;cursor:pointer}.zp-mv{margin-top:6px;border-top:1px dashed var(--line);padding-top:6px}
+.sal-card{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px}.sal-h{display:flex;flex-direction:column;margin-bottom:6px}.sal-g{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}.sal-g label{font-size:14px}.sal-in{width:100%;font-size:16px}.sal-v{font-size:15px}.sal-pr{display:flex;gap:6px}.sal-pr input{flex:1;min-width:0}.sal-fill{margin:0;width:auto;padding:6px 8px;font-size:13px;white-space:nowrap}.sal-bs{width:100%}.sal-tot{margin-top:6px}
 .rm-ask{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;margin:4px 0 8px;border-radius:12px;background:rgba(198,40,40,.08)}.rm-ask .small{flex-basis:100%}.rm-ask .btn{flex:1;margin:0;width:auto}#mr-prev{position:fixed;inset:0;z-index:9999;background:#525659;display:flex;flex-direction:column}
 .mrp-bar{display:flex;gap:6px;padding:calc(env(safe-area-inset-top) + 8px) 8px 8px;background:#2b2b2b}.mrp-bar .btn{flex:1;margin:0;width:auto;padding:10px 4px;font-size:14px}
 .mrp-pages{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px 8px calc(env(safe-area-inset-bottom) + 10px)}.mrp-pages img{display:block;width:100%;margin:0 auto 10px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}.mrp-pages.z img{width:220%;max-width:none}
@@ -326,7 +327,7 @@ tr.badrow td{background:var(--out-soft);color:var(--out);font-weight:700}
   <a href="#zvit" data-tab="zvit"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Звіт<span class="badge" id="badge" hidden></span></a>
 </div></nav>
 <div id="sheet-root"></div>
-<div class="ver" id="ver">версія 41</div>
+<div class="ver" id="ver">версія 42</div>
 
 <script type="module">
 let initializeApp,getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,fdoc,fcol,setDoc,getDoc,fsnap,writeBatch,firebaseConfig;
@@ -534,6 +535,26 @@ function salaryAccrued(ops,m){const r={};for(const o of ops)if(o.salaryFor&&o.sa
    у касу, борги й прибуток не йде (картку веде бухгалтерія). Повна = готівкова + на карту. Старі записи без card — card 0. */
 function salaryInfo(ops,m){const r={};for(const o of ops){if(!o.salaryFor||o.salaryFor.month!==m)continue;const x=r[o.client]||(r[o.client]={cash:0,card:0,full:0});
   x.cash=r2(x.cash+(+o.amount||0));x.card=r2(x.card+(+o.salaryFor.card||0));x.full=r2(x.cash+x.card);}return r;}
+/* Звіт по зарплаті (версія 42): за місяць або за кілька місяців (рік). Лише гривня, лише працівники.
+   Борг працівника: «+» — він винен нам (аванс), «−» — ми винні йому. На початок — усе до першого дня періоду.
+   Нараховано готівкою — нарахування ЗП (salaryFor або вид SAL_CAT) з датою в періоді; на карту — salaryFor.card (лише інформація).
+   На кінець = на початок + видано − повернув − нараховано готівкою + інші розрахунки з ним. */
+function salaryReport(M,from,to){
+  const d0=from+'-01',d1=lastDayOf(to),rows={};
+  const get=id=>rows[id]||(rows[id]={id,start:0,full:0,card:0,cash:0,paid:0,back:0,other:0,end:0,moves:[]});
+  for(const o of M.ops){const id=o.client;if(!id||clientKind(id)!=='employee'||(o.cur||BASE)!==BASE)continue;
+    const a=+o.amount||0;const via=o.payVia==='client';
+    const eff=o.type==='clientOut'?a:o.type==='clientIn'?-a:o.type==='expense'&&via?-a:o.type==='income'&&via?a:0;if(!eff&&!(o.salaryFor&&o.salaryFor.card))continue;
+    const r=get(id);if(o.date<d0){r.start=r2(r.start+eff);continue;}if(o.date>d1)continue;
+    const isSal=o.type==='expense'&&via&&(o.salaryFor||o.category===SAL_CAT);
+    if(isSal){r.cash=r2(r.cash+a);r.card=r2(r.card+(+((o.salaryFor||{}).card)||0));}
+    else if(o.type==='clientOut')r.paid=r2(r.paid+a);else if(o.type==='clientIn')r.back=r2(r.back+a);else r.other=r2(r.other+eff);
+    r.moves.push({date:o.date,kind:isSal?'sal':o.type==='clientOut'?'paid':o.type==='clientIn'?'back':'other',amount:a,card:isSal?(+((o.salaryFor||{}).card)||0):0,comment:o.comment||'',day:o.day,id:o.id});}
+  const list=Object.values(rows).map(r=>{r.full=r2(r.cash+r.card);r.end=r2(r.start+r.paid-r.back-r.cash+r.other);r.moves.sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0);return r;})
+    .filter(r=>r.start||r.full||r.paid||r.back||r.other);
+  const tot={start:0,full:0,card:0,cash:0,paid:0,back:0,other:0,end:0};for(const r of list)for(const k in tot)tot[k]=r2(tot[k]+r[k]);
+  return {from,to,rows:list,tot};
+}
 function prevMonth(m){let [y,mm]=m.split('-').map(Number);mm--;if(mm<1){mm=12;y--;}return y+'-'+String(mm).padStart(2,'0');}
 function salaryPending(ops,today){
   if(!employees().length)return [];
@@ -719,6 +740,8 @@ function controlSums(M){
     ['Оборот Дебет − оборот Кредит',dt-kt],
     ['Сума всіх сальдо',sum]
   ];
+  if(M.ops.length){const ms=M.ops.map(o=>o.date).sort();const R=salaryReport(M,ms[0].slice(0,7),ms[ms.length-1].slice(0,7));let cl=0;for(const id in M.cli)if(clientKind(id)==='employee')cl+=(M.cli[id]||{})[BASE]||0;
+    L.push(['Звіт по зарплаті: борги працівників на кінець − борги на екрані',R.tot.end-cl]);}
   {const R=moneyReport(M);for(const c of new Set([...Object.keys(M.cash),...Object.keys(R.end.cash)]))L.push([`Звіт «Куди пішли гроші»: каси в ${c} − каси на екрані`,(R.end.cash[c]||0)-(M.cash[c]||0)]);}
   for(const c in M.cash)if(c!==BASE){const a=O[cashAcc(c)];L.push([`Каси в ${c} на екрані − на рахунку 302`,M.cash[c]-(a&&a.cur[c]||0)]);}
   return L.map(([label,v])=>({label,v:r2(v)}));
@@ -815,7 +838,7 @@ function sgn(v){return v>0.004?'pos':v<-0.004?'neg':'';}
 
 /* ---------- rendering ---------- */
 const IS_TEST=/^\/test(\/|$)/.test(location.pathname);
-const TABS=['panel','kasy','kliienty','zhurnal','zvit','zminy','rakhunky','zvitgroshi','nalashtuvannia','moia'].concat(IS_TEST?['perevirka']:[]);
+const TABS=['panel','kasy','kliienty','zhurnal','zvit','zminy','rakhunky','zvitgroshi','zvitzp','nalashtuvannia','moia'].concat(IS_TEST?['perevirka']:[]);
 let ETA=null,etaLoading=false,resetAsk=false,resetBusy=false;
 function loadEta(){if(ETA||etaLoading||!IS_TEST)return;etaLoading=true;import('./etalon.js').then(m=>{ETA=m;render();}).catch(()=>{etaLoading=false;});}
 function myRole(){if(isOwner)return 'owner';const r=me.id&&roles[me.id];return r&&r.role||'none';}
@@ -825,7 +848,7 @@ function canEditOp(o){const r=myRole();return r==='owner'||((r==='full'||r==='ca
 function allowedTabs(){const r=myRole();return r==='owner'?TABS.filter(t=>t!=='moia'):(r==='full'||r==='viewer')?TABS.filter(t=>t!=='moia'&&t!=='nalashtuvannia'):r==='cashier'?['moia']:[];}
 function setTabFromHash(){const h=(location.hash||'').slice(1);ui.tab=TABS.includes(h)?h:'panel';}
 function render(full){
-  document.querySelectorAll('nav.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===ui.tab||(a.dataset.tab==='zvit'&&(ui.tab==='zminy'||ui.tab==='rakhunky'||ui.tab==='zvitgroshi'))));
+  document.querySelectorAll('nav.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===ui.tab||(a.dataset.tab==='zvit'&&(ui.tab==='zminy'||ui.tab==='rakhunky'||ui.tab==='zvitgroshi'||ui.tab==='zvitzp'))));
   const nb=newAuditCount();const bg=document.getElementById('badge');if(bg){bg.hidden=!nb;bg.textContent=nb>99?'99+':String(nb);}
   const role=myRole();const tabs=allowedTabs();renderTestBar();
   if(rolesLoaded&&tabs.length&&!tabs.includes(ui.tab))ui.tab=tabs[0];
@@ -853,7 +876,7 @@ function render(full){
     v.innerHTML=(ui.tab==='zhurnal'?journalHead():ui.tab==='zvit'?reportHead():ui.tab==='zminy'?auditHead():ui.tab==='rakhunky'?accHead():'')+'<div id="dyn"></div>';
   }
   const M=model();curM=M;
-  document.getElementById('dyn').innerHTML=ui.tab==='kasy'?kasyBody(M):ui.tab==='panel'?panelBody(M):ui.tab==='kliienty'?clientsBody(M):ui.tab==='zhurnal'?journalBody(M):ui.tab==='zvit'?reportBody(M):ui.tab==='zminy'?auditBody():ui.tab==='rakhunky'?accBody(M):ui.tab==='zvitgroshi'?mrBody(M):ui.tab==='perevirka'?perevirkaBody(M):ui.tab==='moia'?cashierBody(M):settingsBody(M);
+  document.getElementById('dyn').innerHTML=ui.tab==='kasy'?kasyBody(M):ui.tab==='panel'?panelBody(M):ui.tab==='kliienty'?clientsBody(M):ui.tab==='zhurnal'?journalBody(M):ui.tab==='zvit'?reportBody(M):ui.tab==='zminy'?auditBody():ui.tab==='rakhunky'?accBody(M):ui.tab==='zvitgroshi'?mrBody(M):ui.tab==='zvitzp'?zpBody(M):ui.tab==='perevirka'?perevirkaBody(M):ui.tab==='moia'?cashierBody(M):settingsBody(M);
   /* вікна відсотків/зарплати — лише коли дані «встоялись» (1,5 с без змін), щоб не рахувати по неповних даних */
   clearTimeout(promptTimer);promptTimer=setTimeout(()=>{if(curM)maybeInterestPrompt(curM);},1500);
 }
@@ -921,7 +944,7 @@ function perevirkaBody(M){
   const month=(cfg&&cfg.etalonMonth)||thisMonth();
   let ok=0,rows='',g='';
   for(const x of ETA.EXPECTED){
-    const a=ETA.actualValue(M,{currentRate,osv,month,interestDue,interestPending,salaryPending,salaryInfo},x.key);
+    const a=ETA.actualValue(M,{currentRate,osv,month,interestDue,interestPending,salaryPending,salaryInfo,salaryReport},x.key);
     const good=a!=null&&Math.abs(a-x.value)<0.005;if(good)ok++;
     if(x.group!==g){g=x.group;rows+=`<tr class="sec"><td colspan="3">${esc(g)}</td></tr>`;}
     const f=v=>v==null?'—':(x.cur?fmt(v,x.cur):String(v));
@@ -1156,7 +1179,7 @@ function reportBody(M){
   }
   const res=tInc-tExp-tOz;
   const title=m?monthLabel(m):'Весь час';
-  let h=`<div class="card audit-card" style="margin-bottom:12px"><div><b>Куди пішли гроші</b><div class="small muted">Звіт для інвестора за весь час: по днях, з залишками. Excel, PDF, поділитися</div></div><button class="btn" type="button" data-act="gozg">Відкрити</button></div><div class="card audit-card" style="margin-bottom:12px"><div><b>Рахунки</b><div class="small muted">Оборотно-сальдова відомість: кожна сума розкривається до операції</div></div><button class="btn" type="button" data-act="accgo" data-v="${esc('||'+(m||''))}">Відкрити</button></div>`+missingWarn(M);
+  let h=`<div class="card audit-card" style="margin-bottom:12px"><div><b>Зарплата</b><div class="small muted">По кожному працівнику: повна, на карту, готівкою, видано, скільки винні. Місяць або рік</div></div><button class="btn" type="button" data-act="gozp">Відкрити</button></div><div class="card audit-card" style="margin-bottom:12px"><div><b>Куди пішли гроші</b><div class="small muted">Звіт для інвестора за весь час: по днях, з залишками. Excel, PDF, поділитися</div></div><button class="btn" type="button" data-act="gozg">Відкрити</button></div><div class="card audit-card" style="margin-bottom:12px"><div><b>Рахунки</b><div class="small muted">Оборотно-сальдова відомість: кожна сума розкривається до операції</div></div><button class="btn" type="button" data-act="accgo" data-v="${esc('||'+(m||''))}">Відкрити</button></div>`+missingWarn(M);
   if(!tInc&&!tExp&&!tOz)h+=`<div class="empty-state" style="margin-top:14px">За ${m?'цей місяць':'весь час'} доходів і витрат немає.</div>`;
   else{
     const sorted=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]);
@@ -1578,7 +1601,7 @@ function mrLines(M){
   return L;
 }
 function mrPdfBlob(M){return mrPdfFromPages(mrPdfPages(M));}
-function mrPdfPages(M){
+function mrPdfPages(M,LINES){
   const W=1240,H=1754,MX=90,MY=100,FONT='-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif',S=1.9;
   const pages=[];let cv,cx,y;
   const newPage=()=>{cv=document.createElement('canvas');cv.width=W;cv.height=H;cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,W,H);y=MY;pages.push(cv);
@@ -1595,7 +1618,7 @@ function mrPdfPages(M){
     if(o.r){cx.fillStyle=o.rc||'#000';cx.textAlign='right';cx.fillText(o.r,W-MX,y);cx.textAlign='left';}
     y+=lines.length*lh;if(o.line){y+=4*S;cx.fillStyle='#ddd';cx.fillRect(MX,y,W-2*MX,2);y+=4*S;}else y+=3*S;};
   newPage();
-  for(const o of mrLines(M)){
+  for(const o of (LINES||mrLines(M))){
     if(o.block){const h=o.block.reduce((t,x)=>t+measure(x),0);if(y+h>H-MY&&h<H-2*MY)newPage();for(const x of o.block){if(y+measure(x)>H-MY)newPage();draw(x);}}
     else{if(y+measure(o)>H-MY)newPage();draw(o);}}
   return pages;
@@ -1620,8 +1643,8 @@ function mrPdfFromPages(pages){
   return new Blob(chunks,{type:'application/pdf'});
 }
 /* Перегляд PDF у самій програмі: сторінки на весь екран, «Збільшити», «Надіслати / зберегти», «Закрити» */
-function mrPreview(M){
-  const pages=mrPdfPages(M),name=mrFileName().replace(/\.xlsx$/,'.pdf');let blob=null;
+function mrPreview(M,LINES,NAME){
+  const pages=mrPdfPages(M,LINES),name=(NAME||mrFileName()).replace(/\.xlsx$/,'.pdf');let blob=null;
   const ov=document.createElement('div');ov.id='mr-prev';
   ov.innerHTML=`<div class="mrp-bar"><button class="btn" type="button" data-mrp="close">Закрити</button><button class="btn" type="button" data-mrp="zoom">Збільшити</button><button class="btn primary" type="button" data-mrp="send">Надіслати / зберегти</button></div><div class="mrp-pages"></div>`;
   const box=ov.querySelector('.mrp-pages');for(const c of pages){const im=new Image();im.src=c.toDataURL('image/jpeg',0.85);im.alt='сторінка';box.appendChild(im);}
@@ -1633,6 +1656,52 @@ function mrPreview(M){
 }
 function mrSend(blob,name){const f=new File([blob],name,{type:blob.type});
   if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:'Куди пішли гроші'}).catch(()=>{});else mrDownload(f,name);}
+/* ---------- Екран «Зарплата» (версія 42) ---------- */
+function zpState(){if(!ui.zp)ui.zp={mode:'month',m:thisMonth(),y:thisMonth().slice(0,4),open:{}};return ui.zp;}
+function zpRange(){const z=zpState();return z.mode==='year'?[z.y+'-01',z.y+'-12']:[z.m,z.m];}
+function zpTitle(){const z=zpState();return z.mode==='year'?`за ${z.y} рік`:`за ${monthLabel(z.m).toLowerCase()}`;}
+function zpDebt(v){return v>0?`винен нам ${fmtU(v)}`:v<0?`ми винні ${fmtU(-v)}`:'0';}
+function zpRows(M){const [a,b]=zpRange();const R=salaryReport(M,a,b);const po=positions();
+  R.rows.sort((x,y)=>{const ia=po.indexOf(empPos(x.id)),ib=po.indexOf(empPos(y.id));return (ia<0?99:ia)-(ib<0?99:ib)||clientName(x.id).localeCompare(clientName(y.id),'uk');});return R;}
+function zpBody(M){
+  const z=zpState(),R=zpRows(M);const ms=M.ops.map(o=>o.date.slice(0,7));const first=ms.length?ms.reduce((a,b)=>a<b?a:b):thisMonth();
+  const months=[];for(let m=thisMonth();m>=first;m=prevMonth(m))months.push(m);const years=[...new Set(months.map(m=>m.slice(0,4)))];
+  const line=(l,v,b)=>`<div class="mr-l${b?' b':''}"><span>${l}</span><span>${v}</span></div>`;
+  let h=`<div class="mr-btns"><button class="btn${z.mode==='month'?' primary':''}" type="button" data-act="zpmode" data-v="month">Місяць</button><button class="btn${z.mode==='year'?' primary':''}" type="button" data-act="zpmode" data-v="year">Рік</button></div>
+  <div style="margin-bottom:12px">${z.mode==='month'?`<select data-zpm="1" style="width:100%">${months.map(m=>`<option value="${m}"${m===z.m?' selected':''}>${esc(monthLabel(m))}</option>`).join('')}</select>`:`<select data-zpy="1" style="width:100%">${years.map(y=>`<option value="${y}"${y===z.y?' selected':''}>${y}</option>`).join('')}</select>`}</div>
+  <h1 class="mr-h1">Зарплата</h1><div class="small muted" style="margin-bottom:10px">${esc(zpTitle())} · готівка, а «на карту» — для інформації</div>`;
+  if(!R.rows.length)return h+`<div class="empty-state">За цей період немає нарахувань і видач працівникам.</div>`;
+  const T=R.tot;
+  h+=`<div class="card mr-card"><b>Разом по всіх</b>${line('Повна зарплата',`<b>${fmtU(T.full)}</b>`)}${T.card?line('з них на карту',fmtU(T.card)):''}${line('Нараховано готівкою',fmtU(T.cash))}${line('Видано готівкою',fmtU(T.paid))}${T.back?line('Повернули в касу',fmtU(T.back)):''}${line('На кінець періоду: ми винні',`<b>${fmtU(r2(-R.rows.reduce((t,r)=>t+Math.min(0,r.end),0)))}</b>`)}${R.rows.some(r=>r.end>0)?line('На кінець: винні нам (аванси)',fmtU(r2(R.rows.reduce((t,r)=>t+Math.max(0,r.end),0)))):''}</div>
+  <div class="mr-btns"><button class="btn" type="button" data-act="zpxlsx">Excel</button><button class="btn" type="button" data-act="zppdf">PDF</button></div>`;
+  const KL={sal:'нараховано',paid:'видано',back:'повернув',other:'інше'};
+  for(const r of R.rows){const pos=empPos(r.id);const op=!!z.open[r.id];
+    h+=`<div class="card mr-card"><button type="button" class="zp-h" data-act="zpopen" data-v="${esc(r.id)}"><b>${esc(clientName(r.id))}</b><span class="an">${pos?esc(pos)+' · ':''}${op?'сховати':'розшифровка'}</span></button>
+    ${line('На початок',zpDebt(r.start))}${line('Повна зарплата',`<b>${fmtU(r.full)}</b>`)}${r.card?line('з них на карту',fmtU(r.card)):''}${line('Нараховано готівкою',fmtU(r.cash))}${line('Видано готівкою',fmtU(r.paid))}${r.back?line('Повернув у касу',fmtU(r.back)):''}${r.other?line('Інші розрахунки',(r.other>0?'+':'−')+fmtU(Math.abs(r.other))):''}
+    ${line('На кінець',`<b class="${r.end<0?'neg':''}">${zpDebt(r.end)}</b>`,1)}
+    ${op?`<div class="zp-mv">${r.moves.map(x=>`<div class="mr-i2 click" data-act="opview" data-v="${esc(x.day+'|'+x.id)}">${mrDate(x.date)} · ${KL[x.kind]} <b>${fmtU(x.amount)}</b>${x.card?` (+ на карту ${fmtU(x.card)})`:''}${x.comment?' — '+esc(x.comment):''}</div>`).join('')||'<div class="small muted">Рухів немає</div>'}</div>`:''}</div>`;}
+  h+=`<div class="small muted" style="margin:8px 2px">«Винен нам» — взяв аванс більше, ніж нараховано. «Ми винні» — ще треба доплатити. «На карту» не впливає на касу й борги — її рахує бухгалтерія.</div>`;
+  return h;
+}
+function zpXlsx(M){const R=zpRows(M),N=v=>({v:r2(v),s:2}),B=v=>({v,s:1}),BN=v=>({v:r2(v),s:3});
+  const rows=[[{v:'Зарплата '+zpTitle(),s:4}],[{v:'Борг: «+» — працівник винен нам (аванс), «−» — ми винні йому. «На карту» — лише інформація.',s:5}],[],
+    ['Працівник','Посада','На початок','Повна зарплата','з них на карту','Нараховано готівкою','Видано готівкою','Повернув','Інше','На кінець'].map(B)];
+  for(const r of R.rows)rows.push([clientName(r.id),empPos(r.id),N(r.start),N(r.full),N(r.card),N(r.cash),N(r.paid),N(r.back),N(r.other),N(r.end)]);
+  const T=R.tot;rows.push([B('Разом'),'',BN(T.start),BN(T.full),BN(T.card),BN(T.cash),BN(T.paid),BN(T.back),BN(T.other),BN(T.end)]);
+  const KL={sal:'Нараховано',paid:'Видано',back:'Повернув',other:'Інше'};const mv=[['Дата','Працівник','Що','Сума ₴','На карту ₴','Коментар'].map(B)];
+  for(const r of R.rows)for(const x of r.moves)mv.push([{v:Date.UTC(+x.date.slice(0,4),+x.date.slice(5,7)-1,+x.date.slice(8,10))/86400000+25569,s:6},clientName(r.id),KL[x.kind],N(x.amount),x.card?N(x.card):'',x.comment]);
+  return xlsxBlob([{name:'Зарплата',rows,cols:[26,18,13,14,13,14,14,11,10,13],freeze:false},{name:'Рухи',rows:mv,cols:[12,26,13,12,12,50],freeze:true,filter:true}]);}
+function zpLines(M){const R=zpRows(M),L=[],P=o=>L.push(o),d=v=>({r:zpDebt(v),rc:v<0?'#c62828':'#000'});
+  P({t:'Зарплата',sz:30,b:1});P({t:zpTitle()+' · готівка; «на карту» — для інформації',sz:15,c:'#666'});P({gap:12});
+  const T=R.tot;P({t:'РАЗОМ ПО ВСІХ',sz:15,b:1,c:'#666'});P({t:'Повна зарплата',r:fmtU(T.full),line:1,b:1});if(T.card)P({t:'з них на карту',r:fmtU(T.card),line:1});P({t:'Нараховано готівкою',r:fmtU(T.cash),line:1});P({t:'Видано готівкою',r:fmtU(T.paid),line:1});
+  P({gap:12});
+  for(const r of R.rows){const B=[];const Q=o=>B.push(o);const pos=empPos(r.id);Q({gap:6});Q({t:clientName(r.id)+(pos?' · '+pos:''),b:1,sz:18,top:1});
+    Q(Object.assign({t:'На початок',line:1},d(r.start)));Q({t:'Повна зарплата',r:fmtU(r.full),b:1,line:1});if(r.card)Q({t:'з них на карту',r:fmtU(r.card),line:1});Q({t:'Нараховано готівкою',r:fmtU(r.cash),line:1});Q({t:'Видано готівкою',r:fmtU(r.paid),line:1});
+    if(r.back)Q({t:'Повернув у касу',r:fmtU(r.back),line:1});if(r.other)Q({t:'Інші розрахунки',r:(r.other>0?'+':'−')+fmtU(Math.abs(r.other)),line:1});Q(Object.assign({t:'На кінець',b:1},d(r.end)));
+    const KL={sal:'нараховано',paid:'видано',back:'повернув',other:'інше'};for(const x of r.moves)Q({t:`${mrDate(x.date)} · ${KL[x.kind]}${x.comment?' — '+x.comment:''}`,r:fmtU(x.amount),ind:1,sz:13,c:'#444'});
+    L.push({block:B});}
+  P({gap:10});P({t:'«Винен нам» — взяв аванс більше, ніж нараховано. «Ми винні» — ще треба доплатити.',sz:13,c:'#666'});return L;}
+function zpFileName(){const z=zpState();return `Зарплата ${z.mode==='year'?z.y:z.m}.xlsx`;}
 function mrFileName(){return `Куди пішли гроші ${todayStr()}.xlsx`;}
 function mrDownload(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);}
 
@@ -2049,6 +2118,11 @@ document.addEventListener('click',async e=>{
     case 'pickrow':{const k=el.dataset.k;closePicker();setSel(k,v);break;}
     case 'pkclose':closePicker();break;
     case 'pknoop':break;
+    case 'gozp':location.hash='#zvitzp';break;
+    case 'zpmode':zpState().mode=v;render(true);break;
+    case 'zpopen':{const z=zpState();z.open[v]=!z.open[v];render(true);break;}
+    case 'zpxlsx':try{mrSend(zpXlsx(curM),zpFileName());}catch(err){toast('Не вдалося зробити Excel');}break;
+    case 'zppdf':{toast('Готую PDF…');setTimeout(()=>{try{mrPreview(curM,zpLines(curM),zpFileName());}catch(err){toast('Не вдалося зробити PDF');}},50);break;}
     case 'gozg':location.hash='#zvitgroshi';break;
     case 'mrxlsx':try{mrSend(mrXlsx(curM),mrFileName());}catch(err){toast('Не вдалося зробити Excel');}break;
     case 'mrpdf':{toast('Готую PDF…');setTimeout(()=>{try{mrPreview(curM);}catch(err){toast('Не вдалося зробити PDF');}},50);break;}
@@ -2120,7 +2194,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.roleuid&&isOwner){saveRole(t.dataset.roleuid,{role:t.value});return;}
   if(t.dataset.roleboxuid&&isOwner){saveRole(t.dataset.roleboxuid,{box:t.value});return;}
 });
-document.addEventListener('change',e=>{const t=e.target;if(t.dataset.cren&&canAdmin){renameCat(t.dataset.cren,+t.dataset.i,t.value,t);return;}if(t.dataset.f&&form&&!t.dataset.redraw){form[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;updateHints();}});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.zpm){zpState().m=t.value;render(true);return;}if(t.dataset.zpy){zpState().y=t.value;render(true);return;}if(t.dataset.cren&&canAdmin){renameCat(t.dataset.cren,+t.dataset.i,t.value,t);return;}if(t.dataset.f&&form&&!t.dataset.redraw){form[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;updateHints();}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('sheet-root').innerHTML)closeSheet();});
 window.addEventListener('hashchange',()=>{setTabFromHash();render(true);window.scrollTo(0,0);});
 

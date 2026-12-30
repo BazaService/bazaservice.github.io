@@ -113,6 +113,10 @@ export const EXPECTED = [
   { group: 'Зарплата', label: 'Місяців, де ще треба нарахувати зарплату', key: 'salpending', value: 0, cur: '' },
   { group: 'Зарплата', label: 'Петро: повна зарплата (готівка 800 + на карту 200)', key: 'salfull', value: 1000, cur: 'UAH' },
   { group: 'Зарплата', label: 'Петро: на карту (лише інформація)', key: 'salcard', value: 200, cur: 'UAH' },
+  { group: 'Зарплата', label: 'Звіт по ЗП: Петро, видано за місяць (аванс 10-го)', key: 'zp:c-emp:paid', value: 300, cur: 'UAH' },
+  { group: 'Зарплата', label: 'Звіт по ЗП: Петро, нараховано готівкою', key: 'zp:c-emp:cash', value: 800, cur: 'UAH' },
+  { group: 'Зарплата', label: 'Звіт по ЗП: Петро, на кінець місяця (ми винні 500)', key: 'zp:c-emp:end', value: -500, cur: 'UAH' },
+  { group: 'Зарплата', label: 'Звіт по ЗП: усього повна зарплата', key: 'zp:tot:full', value: 1000, cur: 'UAH' },
   { group: 'Інше',    label: 'Курс долара',               key: 'rate:USD',    value: 42,     cur: 'UAH' },
   { group: 'Інше',    label: 'Кількість операцій (без видалених)', key: 'ops', value: 14,    cur: '' },
 ];
@@ -138,6 +142,7 @@ export function actualValue(M, ctx, key) {
     case 'ops': return M.ops.length;
     case 'offcash': return M.offCash;
     case 'salpending': { if (!ctx.salaryPending) return null; const [y, m] = ctx.month.split('-').map(Number); return ctx.salaryPending(M.ops, ctx.month + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0')).filter(x => x === ctx.month).length; }
+    case 'zp': { if (!ctx.salaryReport) return null; const R = ctx.salaryReport(M, ctx.month, ctx.month); const r = p[1] === 'tot' ? R.tot : R.rows.find(x => x.id === p[1]); return r ? r[p[2]] : 0; }
     case 'salfull': case 'salcard': { if (!ctx.salaryInfo) return null; const x = ctx.salaryInfo(M.ops, ctx.month)['c-emp']; return x ? (p[0] === 'salfull' ? x.full : x.card) : 0; }
     case 'intdue': return ctx.interestDue ? ctx.interestDue(M.ops, 'c-inv', ctx.month, 1, ctx.month + '-01', 'USD').amount : null;
     case 'intpending': { if (!ctx.interestPending) return null; const [y, m] = ctx.month.split('-').map(Number); const ld = ctx.month + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0'); return ctx.interestPending(M.ops, ld > '2099' ? ld : ld).length; }
